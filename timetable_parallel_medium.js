@@ -1,3 +1,5 @@
+// V3.1: initialize diagnostics before any startup code can save data.
+const v3Metrics = [];
 
 const v7Collator = new Intl.Collator('si', {numeric:true,sensitivity:'base'});
 function v7ClassSort(a,b){return (cleanGradeNum(a.grade)||0)-(cleanGradeNum(b.grade)||0)||v7Collator.compare(a.name||a.id,b.name||b.id);}
@@ -16894,7 +16896,6 @@ async function saveGradeGroups(){
 }
 
 // V3 diagnostics: run timetablePerformance.report() in the browser console.
-const v3Metrics = [];
 function v3Record(name, start, detail = "") {
   v3Metrics.push({activity:name, milliseconds:Math.round((performance.now()-start)*100)/100, detail});
   if (v3Metrics.length > 100) v3Metrics.shift();

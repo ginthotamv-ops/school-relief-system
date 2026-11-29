@@ -1,6 +1,7 @@
+PASS startup local save records metrics before later initialization
 PASS workload parity (ordinary, combined, multiple teachers, legacy and object baskets)
 PASS teacher-only atomic patch
 PASS grade and teacher migration in one atomic patch
 PASS unchanged payload skips network write
 PASS rejected save propagates, retry sends data
-Synthetic workload benchmark (ms): { oldMs: 1146.850752, newMs: 15.28218599999991, parity: true }
+Synthetic workload benchmark (ms): { oldMs: 1283.333214, newMs: 18.597273000000087, parity: true }
