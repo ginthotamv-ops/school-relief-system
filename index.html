@@ -707,7 +707,7 @@
         <!-- 5. විද්‍යාගාර බොත්තම -->
         <button type="button" 
                 onclick="switchMainTab('labTimetable')" 
-                id="btnTabLabTimetableClass"
+                id="btnTabLabTimetable"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl transition shadow-2xs cursor-pointer">
           <i class="fa-solid fa-flask-vial text-emerald-600 text-[11px]"></i>
           <span>විද්‍යාගාර</span>
@@ -1045,6 +1045,7 @@
     <option value="TRIPLE">Triple </option>
   </select>
 </div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">ගුරු වර්ගය (Teacher Type)</label><select id="curriculumTeacherMode" class="w-full p-2 border rounded-lg text-xs font-bold bg-white"><option value="SINGLE">Single · 1 Teacher</option><option value="CORE2">Core-2 · 2 Teachers</option><option value="CORE3">Core-3 · 3 Teachers</option></select></div>
             <div class="flex gap-2">
               <button type="submit" id="curriculumSubmitBtn" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition">
                 <i class="fa-solid fa-plus"></i> විෂය එක් කරන්න
@@ -1067,7 +1068,7 @@
                 <th class="p-2.5 w-28">සතියට වාර</th>
                 <!-- 🔴 මෙම තීරුව අලුතින් එක් කරන්න -->
                 <th class="p-2.5 text-center">වර්ගය</th>
-                <th class="p-2.5 text-left">ගුරුවරයෙකු නොමැති පන්ති</th>
+                <th class="p-2.5 text-center">ගුරු වර්ගය</th><th class="p-2.5 text-left">ගුරුවරයෙකු නොමැති පන්ති</th>
                 <th class="p-2.5 text-center w-48">ක්‍රියාකාරකම්</th>
               </tr>
             </thead>
@@ -1230,14 +1231,6 @@
               </label>
             </div>
           </div>
-           <fieldset class="p-3 bg-white border border-slate-200 rounded-lg">
-             <legend class="text-xs font-bold text-slate-700">ඉගැන්විය හැකි මාධ්‍ය (Teaching mediums)</legend>
-             <div class="flex flex-wrap gap-4 text-xs font-bold">
-               <label><input type="checkbox" class="teacher-medium-chk" value="SINHALA"> සිංහල</label>
-               <label><input type="checkbox" class="teacher-medium-chk" value="ENGLISH"> English</label>
-               <label><input type="checkbox" class="teacher-medium-chk" value="TAMIL"> தமிழ்</label>
-             </div><p class="text-[11px] text-slate-500 mt-1">Parallel Medium සහ Relief සඳහා අදාළ මාධ්‍ය තෝරන්න.</p>
-           </fieldset>
           <div class="flex justify-end gap-2">
             <button type="submit" id="teacherSubmitBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 px-6 rounded-lg shadow transition">
               <i class="fa-solid fa-user-plus"></i> ගුරුවරයා එක් කරන්න
@@ -1262,7 +1255,9 @@
       </div>
     </div>
    <!-- new insert -->
-    
+    <div id="printable16SlipsArea" class="hidden p-2 bg-white">
+    <div id="slips16UpContainer" class="slips-16up-container"></div>
+  </div>
   </main>
   
   <!-- Modal: Subject Teachers Selection Modal -->
@@ -1942,6 +1937,92 @@
 
 
   
+  <!-- Auto-Fill Rules & Priority Configuration Modal -->
+<div id="autoFillConfigModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 hidden p-4">
+  <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 border border-slate-200 max-h-[90vh] flex flex-col justify-between">
+    
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+      <div>
+        <h3 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-sliders text-indigo-600"></i> Auto-Fill සැකසුම් සහ කොන්දේසි
+        </h3>
+        <p class="text-xs text-slate-500 mt-0.5" id="autoFillTargetLabel">ඉලක්කය: සම්පූර්ණ පාසල</p>
+      </div>
+      <button type="button" onclick="closeAutoFillModal()" class="text-slate-400 hover:text-slate-600 text-lg">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="overflow-y-auto pr-1 flex-1 space-y-4">
+      
+      <!-- කොන්දේසිය 1: විශේෂ ප්‍රමුඛතා (Priority Selection) -->
+      <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+        <label class="flex items-center gap-2 cursor-pointer font-bold text-xs text-slate-800">
+          <input type="checkbox" id="chkEnablePriority" checked onchange="togglePrioritySection()" class="w-4 h-4 accent-indigo-600 rounded">
+          <span>1. විශේෂ අවධානය / ප්‍රමුඛතාවය ලබාදීම (Priority Scheduling)</span>
+        </label>
+        
+        <div id="priorityOptionsContainer" class="mt-3 space-y-3 pl-6 border-l-2 border-indigo-200">
+          <!-- A. ප්‍රමුඛතා ගුරුවරුන් -->
+          <div>
+            <span class="text-[11px] font-bold text-slate-600 block mb-1">ප්‍රමුඛතා ගුරුවරුන් (Priority Teachers):</span>
+            <div id="priorityTeachersTray" class="flex flex-wrap gap-1 p-2 bg-white border border-slate-200 rounded-lg max-h-24 overflow-y-auto">
+              <!-- Checkboxes dynamically populated -->
+            </div>
+          </div>
+
+          <!-- B. ප්‍රමුඛතා විෂයන් -->
+          <div>
+            <span class="text-[11px] font-bold text-slate-600 block mb-1">ප්‍රමුඛතා විෂයන් (Priority Subjects - උදා: ගණිතය, විද්‍යාව):</span>
+            <div id="prioritySubjectsTray" class="flex flex-wrap gap-1 p-2 bg-white border border-slate-200 rounded-lg max-h-24 overflow-y-auto">
+              <!-- Checkboxes dynamically populated -->
+            </div>
+          </div>
+
+          <!-- C. ප්‍රමුඛතා පන්ති -->
+          <div>
+            <span class="text-[11px] font-bold text-slate-600 block mb-1">ප්‍රමුඛතා පන්ති (Priority Classes - උදා: 11-A, 11-B):</span>
+            <div id="priorityClassesTray" class="flex flex-wrap gap-1 p-2 bg-white border border-slate-200 rounded-lg max-h-24 overflow-y-auto">
+              <!-- Checkboxes dynamically populated -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- කොන්දේසිය 2: පන්තිභාර ගුරුතුමා / ගුරුතුමිය -->
+      <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+        <label class="flex items-center gap-2 cursor-pointer font-bold text-xs text-slate-800">
+          <input type="checkbox" id="chkClassTeacherMorning" checked class="w-4 h-4 accent-indigo-600 rounded">
+          <span>2. පන්තිභාර ගුරුතුමා උදෑසන කාලච්ඡේද (Period 1) සඳහා යෙදීම</span>
+        </label>
+        <p class="text-[10px] text-slate-500 pl-6 mt-0.5">
+          පන්තිභාර ගුරුතුමාට අදාළ පන්තියේ විෂයක් තිබේ නම්, එය දිනයේ පළමු කාලච්ඡේදයට (Period 1) යෙදීමට උපරිම උත්සාහ කරයි. ගුරුවරයෙක් නොමැති නම් ස්වයංක්‍රීයව මඟහැරේ.
+        </p>
+      </div>
+
+      <!-- කොන්දේසිය 3: දැනට පවතින කාලසටහන රැකගැනීම (Preserve Slots) -->
+      <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+        <label class="flex items-center gap-2 cursor-pointer font-bold text-xs text-slate-800">
+          <input type="checkbox" id="chkPreserveExisting" checked class="w-4 h-4 accent-indigo-600 rounded">
+          <span>3. දැනට අතින් සකසා ඇති කාලසටහන් කොටු (Slots) ඒ අයුරින්ම තබා ගැනීම</span>
+        </label>
+      </div>
+
+    </div>
+
+    <!-- Modal Footer -->
+    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 mt-2">
+      <button type="button" onclick="closeAutoFillModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg">
+        අවලංගු කරන්න
+      </button>
+      <button type="button" onclick="executeAutoFillProcess()" class="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm flex items-center gap-1.5">
+        <i class="fa-solid fa-play text-[11px]"></i> Auto-Fill ආරම්භ කරන්න
+      </button>
+    </div>
+
+  </div>
+</div>
+  
 <!-- Clash & Crash Report Modal -->
 <div id="clashReportModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 hidden p-4">
   <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 border border-rose-200">
@@ -2449,13 +2530,11 @@
   </div>
 </div>
 
-<dialog id="advancedAssignmentDialog" class="rounded-2xl p-0 w-[min(94vw,700px)] max-h-[90vh] overflow-y-auto shadow-2xl backdrop:bg-slate-900/60">
-<form id="advancedAssignmentForm" class="p-5 space-y-4 text-sm">
-<h3 class="font-bold text-indigo-900 text-lg">විශේෂ ගුරු පැවරුම්</h3><p id="advancedAssignmentTitle" class="text-slate-600"></p>
-<label class="block font-bold">Assignment mode<select id="advancedAssignmentMode" class="block w-full border rounded-lg p-2 mt-1"><option value="NORMAL">Normal</option><option value="CO_TEACHING">Co-Teaching</option><option value="DAY_BASED">Day-Based</option><option value="PARALLEL_MEDIUM">Parallel Medium</option></select></label>
-<div id="advancedAssignmentFields" class="space-y-3"></div><p id="advancedAssignmentError" class="text-red-700 text-xs" role="alert"></p>
-<div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('advancedAssignmentDialog').close()" class="bg-slate-100 rounded-lg px-4 py-2">Cancel</button><button type="submit" class="bg-indigo-600 text-white rounded-lg px-4 py-2">Save</button></div>
-</form></dialog>
-<script src="timetable.js"></script>
+
+  <script src="timetable_parallel_medium.js"></script>
+
+  
+ 
+ 
 </body>
 </html>
