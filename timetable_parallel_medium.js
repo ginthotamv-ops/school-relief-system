@@ -5101,6 +5101,8 @@ function renderClassTimetableGrid() {
 
   if (!select || !select.value) {
     tbody.innerHTML = '<tr><td colspan="10" class="p-8 text-center text-slate-400 font-bold">කරුණාකර පන්තියක් තෝරන්න.</td></tr>';
+    renderSubjectQuotaTray(null);
+    const label = document.getElementById("classMasterTeacherName"); if(label) label.textContent="—";
     return;
   }
 
@@ -9120,7 +9122,7 @@ window.removeTimetableSlot = removeTimetableSlot;
       }
 
       // ශ්‍රේණිය සහ නම අනුව පිළිවෙළට සකස් කිරීම
-      const sortedClasses = [...schoolClasses].sort((a, b) => Number(a.grade) - Number(b.grade) || a.name.localeCompare(b.name));
+      const sortedClasses = schoolClasses.filter(c => gradeSettings.some(g => g.enabled && Number(g.grade) === Number(c.grade))).sort((a, b) => Number(a.grade) - Number(b.grade) || a.name.localeCompare(b.name));
 
       sortedClasses.forEach(c => {
         const opt = document.createElement("option");
@@ -9501,13 +9503,23 @@ window.removeTimetableSlot = removeTimetableSlot;
         }
       }
 
+      if (schoolClasses.some(c=>c.id!==editId && (advKey(c.name)===advKey(name)||advKey(c.id)===advKey(name)))){alert('Class already exists.');return;}
       if (editId) {
         const cls = schoolClasses.find(c => c.id === editId);
-        if (cls) { cls.grade = grade; cls.name = name; cls.classTeacherId = teacherId; }
+        if (cls) {
+          if(Number(cls.grade)!==grade && v32ClassHasRefs(cls)){alert('This class has subject assignments or scheduled periods. Clear them before moving it to another grade.');return;}
+          if(Number(cls.grade)!==grade){for(const cs of curriculumSubjects)if(Array.isArray(cs.applicableClassIds))cs.applicableClassIds=cs.applicableClassIds.filter(id=>id!==cls.id&&id!==cls.name);}
+          // Keep the immutable ID on a rename; older name-based records are migrated.
+          const oldName=cls.name;
+          if(oldName!==name && oldName!==cls.id && v32ClassHasRefs(cls)){alert('This renamed class has existing references. Review assignments before renaming again.');return;}
+          const moved=Number(cls.grade)!==grade;cls.grade = grade; cls.name = name; cls.classTeacherId = teacherId;
+          if(moved)v32AddClassApplicability(cls);
+        }
         cancelClassEdit();
       } else {
         if (schoolClasses.some(c => c.name.toLowerCase() === name.toLowerCase())) { alert("මෙම පන්තිය දැනටමත් පද්ධතියේ පවතී."); return; }
         schoolClasses.push({ id: name, grade, name, classTeacherId: teacherId, allowSecondClass: false });
+        v32AddClassApplicability(schoolClasses[schoolClasses.length-1]);
         document.getElementById("newClassSectionName").value = "";
       }
 
@@ -9515,6 +9527,7 @@ window.removeTimetableSlot = removeTimetableSlot;
       renderClassesList();
       populateClassSelects();
       renderClassTimetableGrid();
+      v32RefreshClassDependents();
       alert("පන්තිය සාර්ථකව සුරකින ලදි!");
     }
 
@@ -9543,12 +9556,16 @@ window.removeTimetableSlot = removeTimetableSlot;
 
     function handleDeleteClass(id) {
       if (!confirm("මෙම පන්තිය සහ ඊට අදාළ කාලසටහන් දත්ත ඉවත් කිරීමට අවශ්‍ය බව තහවුරු කරන්න?")) return;
+      const cls=schoolClasses.find(c=>c.id===id);
+      if(cls&&v32ClassHasRefs(cls)){alert("Clear existing subject assignments and periods before deleting this class.");return;}
+      if(cls)for(const cs of curriculumSubjects)if(Array.isArray(cs.applicableClassIds))cs.applicableClassIds=cs.applicableClassIds.filter(x=>x!==cls.id&&x!==cls.name);
       schoolClasses = schoolClasses.filter(c => c.id !== id);
       masterSchedule = masterSchedule.filter(s => s.classId !== id);
       saveAllToStorage();
       renderClassesList();
       populateClassSelects();
       renderClassTimetableGrid();
+      v32RefreshClassDependents();
     }
 
     function renderGradeToggles() {
@@ -9576,6 +9593,10 @@ window.removeTimetableSlot = removeTimetableSlot;
         populateClassSelects();
         populateCurriculumGradesDropdown();
         populateGradeMasterSelect();
+        renderCurriculumTable();
+        renderClassTimetableGrid();
+        renderGradeMasterGrid();
+        renderIndividualTeacherSchedule();
       }
     }
 
@@ -10095,6 +10116,7 @@ function renderTeachersMasterList() {
                 classTeacherId: assignedTeacherId,
                 allowSecondClass: allowSecondClass
               });
+              v32AddClassApplicability(schoolClasses[schoolClasses.length-1]);
               addedCount++;
             }
           }
@@ -10112,6 +10134,7 @@ function renderTeachersMasterList() {
             renderClassesList();
             populateClassSelects();
             renderClassTimetableGrid();
+            v32RefreshClassDependents();
             alert(`✅ සාර්ථකයි!\n• අලුතින් එක් කළ පන්ති: ${addedCount}\n• යාවත්කාලීන කළ පන්ති: ${updatedCount}`);
           } else if (errorReport.length === 0) {
             alert("ගොනුවේ කිසිදු නව හෝ යාවත්කාලීන කිරීමට සුදුසු පන්ති දත්ත හමු නොවීය.");
@@ -10838,7 +10861,7 @@ function toggleSelectAllCurriculumGrades(masterChk) {
         gradeSettings.filter(g => g.enabled).forEach(g => {
           filterSel.innerHTML += `<option value="${g.grade}">Grade ${g.grade}</option>`;
         });
-        if (curFilterVal) filterSel.value = curFilterVal;
+        filterSel.value = [...filterSel.options].some(o=>o.value===curFilterVal) ? curFilterVal : "All";
       }
 
       const container = document.getElementById("curriculumGradesCheckboxContainer");
@@ -10855,6 +10878,43 @@ function toggleSelectAllCurriculumGrades(masterChk) {
         });
       }
     }
+
+// V3.2: preserve ordinary assignment references on subject rename; reject ambiguous migrations.
+function v32SubjectClasses(cs) { return schoolClasses.filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cs.grade)); }
+function v32SubjectRefs(cs) {
+  const key=cleanSubjectKey(cs.subject), classes=v32SubjectClasses(cs);
+  const slots=masterSchedule.filter(s=>classes.some(c=>advClass(s.classId)===c) && (cleanSubjectKey(s.subject)===key || Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===key)));
+  const advanced=classes.some(c=>c.advancedTeacherRules?.[key]?.enabled || (c.combinedSubjectGroups?.[key] && c.combinedSubjectGroups[key]!=="none")) || (window.combinedCurriculumSubjects||[]).some(b=>cleanGradeNum(b.grade)===cleanGradeNum(cs.grade) && (b.subjects||[]).some(x=>cleanSubjectKey(x)===key)) || slots.some(s=>s.isBasket||s.combinedSubjectId||advSlotGroups(s).length);
+  const gradeSlots=gradeMasterSchedule.filter(s=>cleanGradeNum(s.grade)===cleanGradeNum(cs.grade)&&cleanSubjectKey(s.subject)===key);
+  const assigned=classes.some(c=>getAssignedTeacherIdForClass(c,cs.subject)) || advIds(cs.teacherIds).length>0;
+  return {classes,slots,gradeSlots,advanced,assigned};
+}
+function v32RenameSubject(cs,name,refs) {
+  const old=cleanSubjectKey(cs.subject), next=cleanSubjectKey(name);
+  const memory={...(window.classSubjectAllocations||{})};
+  const backup={...v3ReadAllocations()};
+  for(const c of refs.classes){
+    const ids=new Set([c.id,c.name].filter(Boolean));
+    for(const id of ids){for(const map of [memory,backup]){
+      const from=[`${id}___${old}`,makeAllocKey(id,old)], to=[`${id}___${next}`,makeAllocKey(id,next)];
+      if(old!==next && from.some(k=>Object.hasOwn(map,k)) && to.some(k=>Object.hasOwn(map,k)&&!from.includes(k)))throw Error('Existing allocation for the new subject name. Review assignments first.');
+    }}
+    if(old!==next && c.subjectTeachers && Object.hasOwn(c.subjectTeachers,next))throw Error('Existing class assignment for the new subject name.');
+  }
+  if(old!==next)for(const c of refs.classes){
+    for(const map of [memory,backup])for(const id of new Set([c.id,c.name].filter(Boolean))){
+      const from=[`${id}___${old}`,makeAllocKey(id,old)], to=[`${id}___${next}`,makeAllocKey(id,next)];
+      const value=from.map(k=>map[k]).find(v=>v!==undefined); if(value!==undefined){from.forEach(k=>delete map[k]);to.forEach(k=>map[k]=value);}
+    }
+    for(const field of ['subjectTeachers','advancedTeacherRules','combinedSubjectGroups']){const m=c[field];if(m&&Object.hasOwn(m,old)){m[next]=m[old];delete m[old];}}
+  }
+  for(const slot of [...refs.slots,...refs.gradeSlots])slot.subject=name;
+  window.classSubjectAllocations={...backup,...memory};
+  localStorage.setItem('sch_permanent_allocations_v1',JSON.stringify(window.classSubjectAllocations));v3AllocationRaw=undefined;
+}
+function v32RefreshClassDependents(){renderCurriculumTable();renderGradeMasterGrid();renderIndividualTeacherSchedule();}
+function v32AddClassApplicability(cls){for(const cs of curriculumSubjects){if(cleanGradeNum(cs.grade)===cleanGradeNum(cls.grade)&&Array.isArray(cs.applicableClassIds)&&cs.applicableClassIds.length&&!cs.applicableClassIds.includes(cls.id))cs.applicableClassIds.push(cls.id);}}
+function v32ClassHasRefs(c){return masterSchedule.some(s=>advClass(s.classId)===c)||Object.keys(c.subjectTeachers||{}).length||Object.keys(c.advancedTeacherRules||{}).length||Object.keys(c.combinedSubjectGroups||{}).length||curriculumSubjects.some(cs=>v32SubjectClasses(cs).includes(c)&&getAssignedTeacherIdForClass(c,cs.subject))||(window.combinedCurriculumSubjects||[]).some(b=>(b.targetClassIds||[]).some(id=>advClass(id)===c));}
 
     function handleSaveCurriculumSubject(e) {
       e.preventDefault();
@@ -10882,6 +10942,12 @@ function toggleSelectAllCurriculumGrades(masterChk) {
             alert(`Grade ${selectedGrade} සඳහා '${subject}' විෂය දැනටමත් පවතී.`);
             return;
           }
+          const refs=v32SubjectRefs(existing);
+          const moved=cleanGradeNum(existing.grade)!==selectedGrade;
+          const renamed=existing.subject!==subject;
+          if(moved&&(refs.assigned||refs.slots.length||refs.gradeSlots.length||refs.advanced||(existing.applicableClassIds||[]).length)){alert('This subject has existing assignments or periods. Clear them before moving it to another grade.');return;}
+          if(renamed&&refs.advanced){alert('This subject uses combined or advanced teaching. Review and remove those rules before renaming.');return;}
+          if(renamed&&!moved){try{v32RenameSubject(existing,subject,refs);}catch(err){alert(err.message);return;}}
           existing.grade = selectedGrade;
           existing.subject = subject;
           existing.maxWeekly = maxWeekly;
@@ -10938,6 +11004,8 @@ function toggleSelectAllCurriculumGrades(masterChk) {
       renderCurriculumTable();
       onTeacherSectionCheckboxesChange();
       renderGradeMasterGrid();
+      renderClassTimetableGrid();
+      renderIndividualTeacherSchedule();
     }
 
     function editCurriculumSubject(id) {
@@ -12686,23 +12754,12 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
     
     
 function handleDeleteCurriculum(id) {
-  if (!confirm("මෙම විෂය සැකසුම මකා දැමීමට අවශ්‍ය බව විශ්වාසද?")) return;
-
-  // 1. curriculumSubjects Array එකෙන් අදාළ විෂය සොයා මකා දැමීම
-  if (typeof curriculumSubjects !== "undefined" && Array.isArray(curriculumSubjects)) {
-    const idx = curriculumSubjects.findIndex(cs => String(cs.id) === String(id));
-    if (idx !== -1) {
-      curriculumSubjects.splice(idx, 1);
-    }
-  }
-
-  // 2. වගුව නැවත පෙන්වීම (UI Refresh)
-  if (typeof renderCurriculumTable === "function") renderCurriculumTable();
-
-  // 3. Firebase සහ LocalStorage වෙත යාවත්කාලීන දත්ත සුරැකීම
-  if (typeof saveAllData === "function") saveAllData();
-  if (typeof saveDataToFirebase === "function") saveDataToFirebase();
-  if (typeof saveToFirebase === "function") saveToFirebase();
+  const cs=curriculumSubjects.find(c=>String(c.id)===String(id)); if(!cs)return;
+  const refs=v32SubjectRefs(cs);
+  if(refs.assigned||refs.slots.length||refs.gradeSlots.length||refs.advanced){alert('Clear existing subject assignments and periods before deleting this subject.');return;}
+  if(!confirm('මෙම විෂය සැකසුම මකා දැමීමට අවශ්‍ය බව විශ්වාසද?'))return;
+  curriculumSubjects.splice(curriculumSubjects.indexOf(cs),1);
+  saveAllToStorage();renderCurriculumTable();renderClassTimetableGrid();renderGradeMasterGrid();renderIndividualTeacherSchedule();onTeacherSectionCheckboxesChange();
 }
 
     
