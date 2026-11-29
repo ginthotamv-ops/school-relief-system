@@ -16,10 +16,10 @@ function coreBuildRow(row,cls,cs) {
   details.innerHTML='<summary class="cursor-pointer font-bold text-indigo-700">Adv.</summary>';
   const panel=document.createElement('div');panel.className='space-y-1 mt-1';details.appendChild(panel);
   selects.forEach((s,i)=>{
-    s.value=ids[i]||'NONE';s.setAttribute('aria-label','Teacher '+(i+1)); s.onchange=()=>coreSyncGroup(row); 
+    for(const option of s.options){if(advKey(option.value)===advKey(ids[i]))option.disabled=false;} s.value=ids[i]||'NONE';s.setAttribute('aria-label','Teacher '+(i+1)); s.onchange=()=>coreSyncGroup(row); 
     const line=document.createElement('div');line.className='flex flex-wrap items-center gap-1 border-t border-indigo-100 pt-1';
     const label=document.createElement('span');label.className='font-bold';label.textContent='T'+(i+1);line.appendChild(label);
-    const days=DAYS.map((day,d)=>{const l=document.createElement('label');l.className='flex items-center gap-1';const c=document.createElement('input');c.type='checkbox';c.className='core-day';c.dataset.day=d;c.checked=rule?.mode==='DAY_BASED'&&ids[i]?advIds(rule.dayTeachers?.[d]).some(id=>advKey(id)===advKey(ids[i])):true;l.append(c,document.createTextNode(day.slice(0,3)));return {l,c};});
+    const days=DAYS.map((day,d)=>{const l=document.createElement('label');l.className='flex items-center gap-1';const c=document.createElement('input');c.type='checkbox';c.className='core-day';c.dataset.day=d;c.checked=typeof rule?.coreDays?.['t'+i]==='string'?rule.coreDays['t'+i][d]==='1':rule?.mode==='DAY_BASED'&&ids[i]?advIds(rule.dayTeachers?.[d]).some(id=>advKey(id)===advKey(ids[i])):true;l.append(c,document.createTextNode(day.slice(0,3)));return {l,c};});
     const all=document.createElement('button');all.type='button';all.className='text-indigo-700 font-bold';all.textContent='All';all.onclick=()=>{days.forEach(x=>x.c.checked=true);coreSyncGroup(row);}; days.forEach(x=>x.c.onchange=()=>coreSyncGroup(row));line.appendChild(all);days.forEach(x=>line.appendChild(x.l));panel.appendChild(line);
   });
   row.dataset.coreManaged='1';
@@ -45,10 +45,11 @@ function corePrepareAssignments(cs,rows) {
       
       if(!all)rule={enabled:true,mode:'DAY_BASED',dayTeachers,coreTeacherIds:ids,coreManaged:true};
       else if(ids.length>1)rule={enabled:true,mode:'CO_TEACHING',teacherIds:ids,coreTeacherIds:ids,coreManaged:true};
+      if(rule)rule.coreDays=Object.fromEntries(ids.map((id,i)=>['t'+i,[...lines[i].querySelectorAll('.core-day')].map(c=>c.checked?1:0).join('')]));
     }
     const old=advRule(cls,cs.subject);
-    const slots=(masterSchedule||[]).filter(s=>advClass(s.classId)===cls&&cleanSubjectKey(s.subject)===key);
-    if(slots.some(s=>{const wanted=excluded?[]:rule?.mode==='DAY_BASED'?dayTeachers[normalizeDayNumber(s.day)]:ids;return advSlotIds(s).map(advKey).sort().join('|')!==wanted.map(advKey).sort().join('|');}))throw Error(cls.name+': remove existing subject periods before changing teachers/days.');
+    const slots=(masterSchedule||[]).filter(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===key || Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===key)));
+    if(slots.some(s=>{const wanted=excluded?[]:rule?.mode==='DAY_BASED'?dayTeachers[normalizeDayNumber(s.day)]:ids;const item=Object.values(s.basketItems||{}).find(b=>cleanSubjectKey(b.subject)===key);return advSlotIds(item||s).map(advKey).sort().join('|')!==wanted.map(advKey).sort().join('|');}))throw Error(cls.name+': remove existing subject periods before changing teachers/days.');
     plans.push({cls,rule,first,excluded});
   }
   const groupSignatures=new Map();
@@ -59,7 +60,7 @@ function corePrepareAssignments(cs,rows) {
     if(groupSignatures.has(group)&&groupSignatures.get(group)!==signature)throw Error('Group teachers/days differ. Re-select the group to sync all teachers.');
     groupSignatures.set(group,signature);
   }
-  for(const x of plans){x.cls.advancedTeacherRules ||= {};if(x.rule)x.cls.advancedTeacherRules[key]=x.rule;else delete x.cls.advancedTeacherRules[key];if(!advIds(x.first.value).length)x.first.value='NONE';}
+  for(const x of plans){x.cls.advancedTeacherRules ||= {};if(x.rule){x.rule.coreTeacherIds=Object.fromEntries(advIds(x.rule.coreTeacherIds).map((id,i)=>['t'+i,id]));x.cls.advancedTeacherRules[key]=x.rule;}else delete x.cls.advancedTeacherRules[key];if(!advIds(x.first.value).length)x.first.value='NONE';}
 }
 
 
@@ -81,7 +82,7 @@ function advParallelGroups(cls, sub, day) {
   if(groups.length!==2 || new Set(groups.map(g=>g.medium)).size!==2 || new Set(groups.map(g=>advKey(g.roomId))).size!==2 || new Set(ids).size!==ids.length || groups.some(g=>!g.groupId||!g.roomId||!['SINHALA','ENGLISH','TAMIL'].includes(g.medium)||g.teacherIds.length>3||!advRegistered(g.teacherIds)||g.teacherIds.some(id=>!advCanTeachMedium(id,g.medium)))) return [];
   return groups;
 }
-function advRuleIds(r) { return r?.mode==='PARALLEL_MEDIUM' ? Object.values(r.groups||{}).flatMap(g=>g.dayTeachers?Object.values(g.dayTeachers).flat():advIds(g.teacherIds)) : (r?.teacherIds||Object.values(r?.dayTeachers||{}).flat()); }
+function advRuleIds(r) { return r?.mode==='PARALLEL_MEDIUM' ? Object.values(r.groups||{}).flatMap(g=>g.dayTeachers?Object.values(g.dayTeachers).flatMap(advIds):advIds(g.teacherIds)) : advIds(r?.coreTeacherIds || r?.teacherIds || Object.values(r?.dayTeachers||{}).flatMap(advIds)); }
 function advSlotGroups(slot) { return Object.values(slot?.parallelGroups||{}); }
 function advRoomFree(schedule, groups, day, periods, ignore=[]) {
   return groups.every(g=>periods.every(p=>!schedule.some(s=>!ignore.includes(s)&&normalizeDayNumber(s.day)===normalizeDayNumber(day)&&Number(s.period)===Number(p)&&[s.roomId,s.labId,...advSlotGroups(s).map(x=>x.roomId)].some(room=>advKey(room)===advKey(g.roomId)))));
@@ -127,6 +128,56 @@ function advTaskIds(task,day) {
 function advCanPlace(schedule, ids, day, periods, ignore = []) {
   return advRegistered(ids) && ids.every(id => periods.every(p => !schedule.some(s => !ignore.includes(s) && normalizeDayNumber(s.day)===normalizeDayNumber(day) && Number(s.period)===Number(p) && advHasTeacher(s,id))));
 }
+
+const unifiedPlanCache = new WeakMap();
+function unifiedBasketPlan(task, day) {
+  let cache=unifiedPlanCache.get(task);if(!cache){cache=new Map();unifiedPlanCache.set(task,cache);}if(cache.has(day))return cache.get(day);
+  const result=unifiedBasketPlanUncached(task,day);cache.set(day,result);return result;
+}
+function unifiedBasketPlanUncached(task, day) {
+  const classes = advIds(task.linkedClassIds || [task.classId]);
+  const result = new Map(), teacherSubjects = new Map();
+  for (const cid of classes) {
+    const cls = advClass(cid), items = [];
+    if (!cls) return null;
+    for (const subject of advIds(task.basketSubjects)) {
+      const rule = advRule(cls, subject);
+      if (advKey(getAssignedTeacherIdForClass(cls,subject)) === 'excluded') continue;
+      if (rule?.mode === 'PARALLEL_MEDIUM') return null; // nested parallel rooms not supported
+      if (coreCount(coreSubject(cls,subject)) > 1 && !rule?.enabled) return null;
+      const ids = resolveTeachersForDay(cls,subject,day);
+      if (!advRegistered(ids)) return null;
+      for (const id of ids) {
+        const k = advKey(id), sub = cleanSubjectKey(subject);
+        if (teacherSubjects.has(k) && teacherSubjects.get(k) !== sub) return null;
+        teacherSubjects.set(k,sub);
+      }
+      items.push({subject,teacherId:ids[0],teacherIds:ids});
+    }
+    if (!items.length) return null;
+    result.set(advKey(cid),items);
+  }
+  if(String(task.combinedSubjectId||'').startsWith('core-group:') && new Set([...result.values()].map(unifiedSignature)).size!==1)return null;
+  return result;
+}
+function unifiedSignature(items) {
+  return JSON.stringify(Object.values(items||{}).map(b=>[cleanSubjectKey(b.subject),advSlotIds(b).map(advKey).sort()]).sort((a,b)=>a[0].localeCompare(b[0])));
+}
+function unifiedSameEvent(task,slot) {
+  return Boolean(task.combinedSubjectId && slot.combinedSubjectId === task.combinedSubjectId && (task.linkedClassIds||[task.classId]).some(c=>advKey(c)===advKey(slot.classId)));
+}
+function unifiedBasketValid(schedule,task,day,periods) {
+  const plan=unifiedBasketPlan(task,day); if(!plan)return false;
+  const ids=new Set([...plan.values()].flatMap(items=>items.flatMap(advSlotIds)).map(advKey));
+  for(const slot of schedule) {
+    if(normalizeDayNumber(slot.day)!==normalizeDayNumber(day)||!periods.includes(Number(slot.period)))continue;
+    const items=plan.get(advKey(slot.classId));
+    if(items){if(!unifiedSameEvent(task,slot)||unifiedSignature(items)!==unifiedSignature(slot.basketItems))return false;}
+    else if(advSlotIds(slot).some(id=>ids.has(advKey(id))))return false;
+  }
+  return true;
+}
+
 function advAnyRule() { return (schoolClasses || []).some(c=>Object.values(c.advancedTeacherRules || {}).some(r=>r?.enabled)); }
 // Optional class-specific configuration, independent of the normal subject-save workflow.
 function editAdvancedTeacherRule(classId, subject) {
@@ -268,7 +319,8 @@ document.addEventListener("click", (e) => {
 
     
 window.saveSubjectTeachersAssignment = function() {
-  const cs = window.currentEditingSubject;
+  const draft = window.currentEditingSubject;
+  const cs = draft && ((curriculumSubjects || []).find(c => String(c.id) === String(draft.id) || (cleanGradeNum(c.grade) === cleanGradeNum(draft.grade) && cleanSubjectKey(c.subject) === cleanSubjectKey(draft.subject))) || draft);
   if (!cs) {
     alert("දෝෂයකි: විෂය දත්ත හඳුනාගත නොහැක. කරුණාකර නැවත 'ගුරුවරුන්' බොත්තම ඔබන්න.");
     return;
@@ -296,7 +348,7 @@ window.saveSubjectTeachersAssignment = function() {
   rows.forEach(row => {
     const sel = row.querySelector(".sub-teacher-assign-select");
     const groupSel = row.querySelector(".sub-cluster-group-select");
-    const excludeChk = row.querySelector("input[type='checkbox']");
+    const excludeChk = row.querySelector(".sub-exclude-class-chk");
 
     if (!sel) return;
 
@@ -2208,11 +2260,11 @@ function clearManualReliefSelection() {
           for (let p = 1; p <= 8; p++) {
             const slot = masterSchedule.find(s => normalizeDayNumber(s.day) === normalizeDayNumber(d) && Number(s.period) === p && (
               (advHasTeacher(s,t.id)) ||
-              (s.isBasket && s.basketItems && s.basketItems.some(b => b.teacherId === t.id))
+              (s.isBasket && s.basketItems && s.basketItems.some(b => advHasTeacher(b,t.id)))
             ));
             if (slot) {
               const cls = slot.isCombined && slot.combinedWithClasses ? [slot.classId, ...slot.combinedWithClasses].join('+') : slot.classId;
-              const sub = !slot.isBasket ? slot.subject : (slot.basketItems.find(b => b.teacherId === t.id)?.subject || "Basket");
+              const sub = !slot.isBasket ? slot.subject : (slot.basketItems.find(b => advHasTeacher(b,t.id))?.subject || "Basket");
               daySlots.push(`P${p}: ${cls} (${sub})`);
             }
           }
@@ -2833,11 +2885,11 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
             let dailyCount = 0;
             let cellsHtml = "";
             for (let p = 1; p <= 8; p++) {
-              const slot = masterSchedule.find(s => normalizeDayNumber(s.day) === normalizeDayNumber(day) && Number(s.period) === p && ((advHasTeacher(s,teacher.id)) || (s.isBasket && s.basketItems && s.basketItems.some(b => b.teacherId === teacher.id))));
+              const slot = masterSchedule.find(s => normalizeDayNumber(s.day) === normalizeDayNumber(day) && Number(s.period) === p && ((advHasTeacher(s,teacher.id)) || (s.isBasket && s.basketItems && s.basketItems.some(b => advHasTeacher(b,teacher.id)))));
               if (slot) {
                 dailyCount++;
                 const cls = slot.isCombined && slot.combinedWithClasses ? [slot.classId, ...slot.combinedWithClasses].join('+') : slot.classId;
-                const sub = !slot.isBasket ? slot.subject : (slot.basketItems.find(b => b.teacherId === teacher.id)?.subject || "Basket");
+                const sub = !slot.isBasket ? slot.subject : (slot.basketItems.find(b => advHasTeacher(b,teacher.id))?.subject || "Basket");
                 cellsHtml += `<td class="p-1 border border-slate-300 font-bold bg-indigo-50/40 text-[9px]"><div class="text-indigo-950">${cls}</div><div class="text-[8px] text-slate-500">${sub}</div></td>`;
               } else {
                 cellsHtml += `<td class="p-1 border border-slate-300 text-[9px] text-slate-300">-</td>`;
@@ -3040,7 +3092,7 @@ function renderIndividualTeacherSchedule() {
           `;
         } else {
           const bItem = Array.isArray(slot.basketItems) 
-            ? slot.basketItems.find(x => x && String(x.teacherId || '').trim().toLowerCase() === String(tId).trim().toLowerCase()) 
+            ? slot.basketItems.find(x => x && advHasTeacher(x,tId)) 
             : null;
 
           cellContent = `
@@ -4311,63 +4363,7 @@ function isPlacementValid(scheduleList, task, day, startPeriod, isSingleClass = 
   // -----------------------------------------------------------------------
   // 6. BASKET / COMBINED පරීක්ෂාව
   // -----------------------------------------------------------------------
-  if (task.isBasket) {
-    const linkedClasses = (task.linkedClassIds && task.linkedClassIds.length > 0)
-      ? task.linkedClassIds
-      : [task.classId];
-
-    for (let cid of linkedClasses) {
-      const cleanLinkedCid = String(cid).trim().toLowerCase();
-
-      for (let p of targetPeriods) {
-        const existingSlot = scheduleList.find(s => 
-          String(s.classId).trim().toLowerCase() === cleanLinkedCid &&
-          normalizeDayNumber(s.day) === normalizeDayNumber(day) &&
-          Number(s.period) === Number(p)
-        );
-
-        if (existingSlot) {
-          const isSameBasket = (existingSlot.combinedSubjectId && existingSlot.combinedSubjectId === task.combinedSubjectId) ||
-                               (existingSlot.subject === task.subject && existingSlot.isCombined);
-          if (!isSameBasket) return false;
-        }
-      }
-
-      // Basket ගුරුවරුන් පරීක්ෂාව
-      const clsObj = (window.schoolClasses || []).find(c => String(c.id).trim().toLowerCase() === cleanLinkedCid);
-      if (clsObj && clsObj.subjectTeachers) {
-        for (let sub of (task.basketSubjects || [])) {
-          const sKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(sub) : sub.trim().toLowerCase();
-          const tid = clsObj.subjectTeachers[sKey];
-          if (tid && tid !== "NONE" && tid !== "EXCLUDED") {
-            const cleanTid = String(tid).trim().toLowerCase();
-
-            for (let p of targetPeriods) {
-              const teacherBusy = scheduleList.some(s => {
-                if (normalizeDayNumber(s.day) !== normalizeDayNumber(day) || Number(s.period) !== Number(p)) return false;
-
-                let hasThisTeacher = advHasTeacher(s, cleanTid);
-                if (s.teacherId && String(s.teacherId).trim().toLowerCase() === cleanTid) hasThisTeacher = true;
-                if (Array.isArray(s.basketItems) && s.basketItems.some(b => b.teacherId && String(b.teacherId).trim().toLowerCase() === cleanTid)) {
-                  hasThisTeacher = true;
-                }
-                if (!hasThisTeacher) return false;
-
-                const isSameBasketEvent = s.isCombined && (
-                  (s.combinedSubjectId && s.combinedSubjectId === task.combinedSubjectId) ||
-                  (s.subject === task.subject)
-                );
-                return !isSameBasketEvent;
-              });
-
-              if (teacherBusy) return false;
-            }
-          }
-        }
-      }
-    }
-    return true;
-  }
+  if (task.isBasket) return unifiedBasketValid(scheduleList,task,day,targetPeriods);
 
   // -----------------------------------------------------------------------
   // 7. සාමාන්‍ය තනි විෂයන් පරීක්ෂාව
@@ -4449,10 +4445,17 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
   }
 
   // 2. Task Queue එක සැකසීම
-  const taskQueue = buildTimetableTaskQueue(targetClasses, workingSchedule);
-  if (taskQueue.some(t=>t.isBasket && (t.linkedClassIds||[t.classId]).some(cid=>(t.basketSubjects||[]).some(sub=>advRule(advClass(cid),sub)?.enabled)))) {alert('Basket / Combined subjects සඳහා Advanced rule දැනට සහාය නොදක්වයි.');return;}
+  let taskQueue; try { taskQueue = buildTimetableTaskQueue(targetClasses, workingSchedule); } catch(e) { alert(e.message); return; }
   if (workingSchedule.some(s=>{const cls=advClass(s.classId);const rule=advRule(cls,s.subject);return rule?.enabled && ((rule.mode==='PARALLEL_MEDIUM' && JSON.stringify(advSlotGroups(s))!==JSON.stringify(advParallelGroups(cls,s.subject,s.day))) || !advRegistered(resolveTeachersForDay(cls,s.subject,s.day)) || advSlotIds(s).map(advKey).sort().join(',')!==resolveTeachersForDay(cls,s.subject,s.day).map(advKey).sort().join(','));})) {alert('දැනට පවතින Advanced slots සහ නීති අතර නොගැළපීමක් ඇත. එම slots පරීක්ෂා කරන්න.');return;}
 
+  for(const t of taskQueue.filter(t=>t.isBasket)) {
+    const linked=t.linkedClassIds||[t.classId];
+    const existing=workingSchedule.filter(s=>unifiedSameEvent(t,s));
+    for(const s of existing){
+      const plan=unifiedBasketPlan(t,normalizeDayNumber(s.day));
+      if(!plan || linked.some(cid=>!existing.some(x=>advKey(x.classId)===advKey(cid)&&normalizeDayNumber(x.day)===normalizeDayNumber(s.day)&&Number(x.period)===Number(s.period)&&unifiedSignature(x.basketItems)===unifiedSignature(plan.get(advKey(cid)))))) {alert('Combined/Basket retained periods are incomplete or inconsistent. Use whole-school Auto-Fill after reviewing locked periods.');return;}
+    }
+  }
   if (taskQueue.length === 0) {
     alert("ℹ️ මෙම පන්තියේ සියලුම විෂය සීමාවන් දැනටමත් සම්පූර්ණයෙන් කාලසටහනට ඇතුළත් කර අවසන්!");
     return;
@@ -4547,11 +4550,7 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
               String(c.name).trim().toLowerCase() === String(cid).trim().toLowerCase()
             );
 
-            const basketItems = (task.basketSubjects || []).map(sub => {
-              const sKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(sub) : sub.trim().toLowerCase();
-              const tid = clsObj && clsObj.subjectTeachers ? clsObj.subjectTeachers[sKey] : null;
-              return { subject: sub, teacherId: tid };
-            });
+            const basketItems = unifiedBasketPlan(task,slot.day).get(advKey(cid));
 
             for (let offset = 0; offset < task.chunkSize; offset++) {
               const alreadyExists = tempSchedule.some(s => 
@@ -4573,6 +4572,8 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
                   combinedSubjectId: task.combinedSubjectId,
                   groupCode: task.groupCode,
                   basketItems: basketItems,
+                  teacherIds: advIds(basketItems.flatMap(advSlotIds)),
+                  combinedWithClasses: linkedClasses.filter(x=>advKey(x)!==advKey(cid)),
                   labId: targetLab ? targetLab.id : null
                 };
                 newPlacedSlots.push(slotObj);
@@ -4704,7 +4705,7 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
         const matchCls = (comb.targetClassIds || comb.classes || [cleanClassId]).some(cid => 
           String(s.classId).trim().toLowerCase() === String(cid).trim().toLowerCase()
         );
-        const matchSub = (s.subject === comb.name || s.combinedSubjectId === comb.id || s.isCombined);
+        const matchSub = comb.id ? s.combinedSubjectId === comb.id : s.subject === comb.name && s.isCombined;
         if (matchCls && matchSub) {
           allocatedSlots.add(`${s.day}_${s.period}`);
         }
@@ -4796,7 +4797,7 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
       (workingSchedule || []).forEach(s => {
         if (!s || !s.subject) return;
         const slotKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(s.subject) : s.subject.trim().toLowerCase();
-        if (String(s.classId).trim().toLowerCase() === cleanClassId.toLowerCase() && slotKey === sKey && !s.isCombined) {
+        if (String(s.classId).trim().toLowerCase() === cleanClassId.toLowerCase() && slotKey === sKey && (!s.isCombined || String(s.combinedSubjectId||'').startsWith('core-group:'))) {
           allocatedSlots.add(`${s.day}_${s.period}`);
         }
       });
@@ -4861,8 +4862,23 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
     });
   });
 
-  taskQueue.sort((a, b) => b.priority - a.priority);
-  return taskQueue;
+  const groupTasks = new Map(), ordinary = [];
+  for (const task of taskQueue) {
+    const cls=advClass(task.classId), key=cleanSubjectKey(task.subject), group=cls?.combinedSubjectGroups?.[key];
+    if(task.isBasket || !group || group==='none'){ordinary.push(task);continue;}
+    const members=(schoolClasses||[]).filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cls.grade)&&c.combinedSubjectGroups?.[key]===group&&advKey(getAssignedTeacherIdForClass(c,task.subject))!=='excluded');
+    if(members.length<2){ordinary.push(task);continue;}
+    const id='core-group:'+JSON.stringify([cleanGradeNum(cls.grade),key,group]);
+    if(!groupTasks.has(id))groupTasks.set(id,{members,byClass:new Map()});
+    const bucket=groupTasks.get(id);const tasks=bucket.byClass.get(cls.id)||[];tasks.push(task);bucket.byClass.set(cls.id,tasks);
+  }
+  for(const [id,{members,byClass}] of groupTasks){
+    const lists=members.map(c=>byClass.get(c.id)||[]);
+    if(lists.some(l=>l.map(t=>t.chunkSize).join(',')!==lists[0].map(t=>t.chunkSize).join(',')))throw Error('Combined group requires equal remaining periods: '+id+'. Use whole-school Auto-Fill with matching quotas and locked periods.');
+    for(const t of lists[0])ordinary.push({...t,isBasket:true,isCombined:true,combinedSubjectId:id,groupCode:members[0].combinedSubjectGroups[cleanSubjectKey(t.subject)],basketSubjects:[t.subject],linkedClassIds:members.map(c=>c.id),priority:250+t.priority});
+  }
+  ordinary.sort((a,b)=>b.priority-a.priority);
+  return ordinary;
 }
 
 
@@ -5311,6 +5327,7 @@ function extractGradeNumGlobal(slot) {
 function isLegitimateSameGroupSession(s1, s2) {
   if (!s1 || !s2) return false;
   if (s1 === s2) return true;
+  if(s1.combinedSubjectId && s2.combinedSubjectId) return s1.combinedSubjectId===s2.combinedSubjectId;
 
   const isComb1 = Boolean(s1.isCombined || s1.isBasket || s1.combinedSubjectId || s1.groupCode);
   const isComb2 = Boolean(s2.isCombined || s2.isBasket || s2.combinedSubjectId || s2.groupCode);
@@ -5491,18 +5508,8 @@ window.isLegitimateSameGroupSession = isLegitimateSameGroupSession;
           else if (slot.basketItems && typeof slot.basketItems === "object") items = Object.values(slot.basketItems);
 
           const miniList = items.map(it => {
-            const itKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(it.subject) : String(it.subject || '').trim().toLowerCase();
-            if (cls && cls.subjectTeachers && cls.subjectTeachers[itKey] !== undefined) {
-              it.teacherId = cls.subjectTeachers[itKey] === "NONE" ? null : cls.subjectTeachers[itKey];
-            }
-            const t = (teachers || []).find(tch => String(tch.id).trim().toLowerCase() === String(it.teacherId).trim().toLowerCase());
-            let tName = t ? t.name : '<span class="text-amber-600 font-bold">නැත</span>';
-
-            const isThisTeacherClashing = it.teacherId && clashingTeacherIds.has(String(it.teacherId).trim().toLowerCase());
-            if (isThisTeacherClashing) {
-              tName = `<span class="text-rose-600 font-extrabold flex items-center gap-0.5"><i class="fa-solid fa-triangle-exclamation text-[7px]"></i>${t ? t.name : it.teacherId}</span>`;
-            }
-
+            let tName = advEscape(advTeacherNames(it) || 'නැත');
+            const isThisTeacherClashing = advSlotIds(it).some(id=>clashingTeacherIds.has(advKey(id)));
             const isItemHighlighted = window.activeHighlightedSubject && isMatchingSub(it.subject, window.activeHighlightedSubject);
 
             return `
@@ -6745,7 +6752,7 @@ function openSubjectTeachersModal(arg1, arg2) {
     const otherTeachers = (teachers || []).filter(t => !primaryTeachers.some(pt => pt.id === t.id) && !sectionTeachers.some(st => st.id === t.id));
 
     const buildOption = (t) => {
-      const isSelected = !isExcluded && String(t.id).trim().toLowerCase() === String(currentTeacherId).trim().toLowerCase();
+      const isSelected = !isExcluded && (advKey(t.id) === advKey(currentTeacherId) || advRuleIds(advRule(cls,cs.subject)).some(id=>advKey(id)===advKey(t.id)));
       const currentLoad = typeof getTeacherWorkloadCount === "function" ? getTeacherWorkloadCount(t.id, classIdentifier, cs.subject) : 0;
       const projectedLoad = currentLoad + subjectPeriods;
       const no = t.schoolNo ? `[${t.schoolNo}]` : `[${t.id}]`;
@@ -7405,24 +7412,9 @@ function renderGradeTimetableGrid() {
         let hasAnyMissingTeacherInBasket = false;
 
         items.forEach(b => {
-          let bTid = b.teacherId;
-          const bSubKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(b.subject) : String(b.subject || '').trim().toLowerCase();
-          if (!isValidTeacherId(bTid) && cls && cls.subjectTeachers && cls.subjectTeachers[bSubKey]) {
-            bTid = cls.subjectTeachers[bSubKey];
-          }
-
-          if (isValidTeacherId(bTid)) {
-            const t = (window.teachers || []).find(tch => tch && String(tch.id).toLowerCase() === String(bTid).toLowerCase());
-            if (t && t.schoolNo) {
-              teacherTokens.push(`[${t.schoolNo}]`);
-            } else if (t) {
-              teacherTokens.push(t.name.split(' ')[0] || t.name);
-            } else {
-              teacherTokens.push(bTid);
-            }
-          } else {
-            hasAnyMissingTeacherInBasket = true;
-          }
+          const ids=advSlotIds(b);
+          if(!advRegistered(ids))hasAnyMissingTeacherInBasket=true;
+          ids.forEach(id=>{const t=(teachers||[]).find(x=>advKey(x.id)===advKey(id));teacherTokens.push(t?.schoolNo?'['+t.schoolNo+']':t?.name||id);});
         });
 
         const displayTxt = teacherTokens.length > 0 ? [...new Set(teacherTokens)].join(' ') : (slot.groupCode ? `[${slot.groupCode}]` : "ගුරු නැත");
@@ -7716,7 +7708,7 @@ if (statusFilter === "INCOMPLETE") {
             }
           } else if (window.gradeViewFilterType === "TEACHER" && window.gradeViewSelectedValue) {
             const tid = window.gradeViewSelectedValue.toLowerCase();
-            if (String(slot.teacherId).toLowerCase() === tid || String(slot.reliefTeacherId).toLowerCase() === tid) {
+            if (advHasTeacher(slot,tid) || String(slot.reliefTeacherId).toLowerCase() === tid) {
               isHighlighted = true;
             }
             if (Array.isArray(slot.basketItems) && slot.basketItems.some(b => String(b.teacherId).toLowerCase() === tid)) {
@@ -8025,8 +8017,8 @@ function getSlotDisplayHtml(slot) {
 
     const teachersList = items.map(item => {
       const t = (teachers || []).find(tc => String(tc.id).trim() === String(item.teacherId).trim());
-      const tName = t ? t.name : "නැත";
-      return `<div class="truncate text-[9px] text-slate-600"><b>${item.subject}:</b> ${tName}</div>`;
+      const tName = advEscape(advTeacherNames(item) || "නැත");
+      return `<div class="truncate text-[9px] text-slate-600"><b>${advEscape(item.subject)}:</b> ${tName}</div>`;
     }).join("");
 
     const displayTeachers = teachersList || `<div class="text-[9px] text-slate-400 italic">ගුරුවරුන් සම්බන්ධ කර ඇත</div>`;
@@ -11545,7 +11537,8 @@ function saveSubjectTeachersAssignmentV2() {
   }
   console.log("🚀 saveSubjectTeachersAssignmentV2 ක්‍රියාත්මක විය!");
 
-  const cs = window.currentEditingSubject;
+  const draft = window.currentEditingSubject;
+  const cs = draft && ((curriculumSubjects || []).find(c => String(c.id) === String(draft.id) || (cleanGradeNum(c.grade) === cleanGradeNum(draft.grade) && cleanSubjectKey(c.subject) === cleanSubjectKey(draft.subject))) || draft);
   if (!cs) {
     alert("විෂය දත්ත හඳුනාගත නොහැකි විය. කරුණාකර පිටුව Refresh කරන්න.");
     return;
@@ -11577,7 +11570,7 @@ function saveSubjectTeachersAssignmentV2() {
     const groupSel = row.querySelector(".sub-cluster-group-select");
     const teacherSel = row.querySelector(".sub-teacher-assign-select");
     // පේළියේ ඇති Checkbox එක කෙලින්ම හඳුනාගැනීම
-    const excludeChk = row.querySelector("input[type='checkbox']");
+    const excludeChk = row.querySelector(".sub-exclude-class-chk");
 
     if (!groupSel || !teacherSel) return;
 
@@ -11777,6 +11770,7 @@ function saveSubjectTeachersAssignment() {
   const advancedSubject = window.currentEditingSubject?.subject;
   if (advancedSubject) {
     const conflict = Array.from(document.querySelectorAll('#subModalClassList > div')).some(row => {
+      if(row.dataset.coreManaged)return false;
       const sel=row.querySelector('.sub-teacher-assign-select');
       const cls=advClass(sel?.dataset.classIdentifier);
       const r=advRule(cls,advancedSubject);
@@ -11789,7 +11783,8 @@ function saveSubjectTeachersAssignment() {
   }
   console.log("🔴 NEW saveSubjectTeachersAssignment FUNCTION TRIGGERED!");
 
-  const cs = window.currentEditingSubject;
+  const draft = window.currentEditingSubject;
+  const cs = draft && ((curriculumSubjects || []).find(c => String(c.id) === String(draft.id) || (cleanGradeNum(c.grade) === cleanGradeNum(draft.grade) && cleanSubjectKey(c.subject) === cleanSubjectKey(draft.subject))) || draft);
   if (!cs) {
     alert("විෂය දත්ත හඳුනාගත නොහැකි විය. කරුණාකර පිටුව Refresh කරන්න.");
     return;
@@ -11822,7 +11817,7 @@ function saveSubjectTeachersAssignment() {
     const groupSel = row.querySelector(".sub-cluster-group-select");
     const teacherSel = row.querySelector(".sub-teacher-assign-select");
     // පේළියේ ඇති ඕනෑම Checkbox එකක් නිවැරදිව හඳුනාගැනීම
-    const excludeChk = row.querySelector("input[type='checkbox']");
+    const excludeChk = row.querySelector(".sub-exclude-class-chk");
 
     if (!groupSel || !teacherSel) return;
 
@@ -13652,6 +13647,7 @@ function saveAllToStorage() {
 
   // 2. පන්ති ලැයිස්තුව පිරිසිදු කිරීම (subjectTeachers හි EXCLUDED අගය සහතික කිරීම)
   const cleanClasses = (schoolClasses || []).map(cls => ({
+    ...cls,
     id: cls.id,
     name: cls.name,
     grade: cls.grade,
@@ -13720,6 +13716,7 @@ if (isFirebaseActive && firebaseDb) {
   firebaseDb.ref("timetable_system").set(firebasePayload, (error) => {
     if (error) {
       console.error("Firebase Sync Error:", error);
+      alert("Firebase save failed. Changes are in browser storage only: " + (error.message || error));
     } else {
       console.log("Firebase Saved Successfully!");
     }
@@ -14754,7 +14751,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
               if (Array.isArray(s.basketItems)) {
                 return s.basketItems.some(b => {
                   const btId = String(b.teacherId || '').trim().toLowerCase();
-                  return btId && (btId === itemId || btId === itemName);
+                  return advHasTeacher(b,itemId) || advHasTeacher(b,itemName);
                 });
               }
               return false;
@@ -14770,7 +14767,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
               if (Array.isArray(slot.basketItems)) {
                 const myBasket = slot.basketItems.find(b => {
                   const btId = String(b.teacherId || '').trim().toLowerCase();
-                  return btId && (btId === itemId || btId === itemName);
+                  return advHasTeacher(b,itemId) || advHasTeacher(b,itemName);
                 });
                 if (myBasket) displaySubject = myBasket.subject;
               }
