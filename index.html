@@ -2530,8 +2530,8 @@
  
 <div id="gradeGroupEditor" class="hidden fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4 no-print">
 <div class="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[90vh] overflow-auto space-y-4">
-<h2 class="font-bold text-lg">ශ්‍රේණි කාණ්ඩ කළමනාකරණය</h2><p class="text-xs text-slate-600">ශ්‍රේණි තෝරා නව කාණ්ඩයක් සාදන්න. එක් ශ්‍රේණියක් එක් කාණ්ඩයකට පමණක් අයත් වේ. Save කිරීමට පෙර වෙනස්කම් පරීක්ෂා කරන්න.</p>
-<div id="gradeGroupPicker" class="flex flex-wrap gap-3"></div><button type="button" onclick="stageGradeGroup()" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-bold">+ Create Group</button>
+<h2 class="font-bold text-lg">ශ්‍රේණි කාණ්ඩ කළමනාකරණය</h2><p class="text-xs text-slate-600">ශ්‍රේණි තෝරා නව කාණ්ඩයක් සාදන්න හෝ පවතින කාණ්ඩයක් Edit කරන්න. එක් ශ්‍රේණියක් එක් කාණ්ඩයකට පමණක් අයත් වේ. Save කිරීමට පෙර වෙනස්කම් පරීක්ෂා කරන්න.</p>
+<div id="gradeGroupPicker" class="flex flex-wrap gap-3"></div><button id="stageGradeGroupBtn" type="button" onclick="stageGradeGroup()" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-bold">+ Create Group</button><button id="cancelGradeGroupEditBtn" type="button" onclick="resetGradeGroupPicker()" class="hidden border rounded-lg px-3 py-2 text-xs">Cancel Edit</button><p id="gradeGroupEditHint" class="text-xs text-indigo-700"></p>
 <div id="gradeGroupPreview" class="space-y-2"></div><p id="gradeGroupImpact" class="text-xs text-amber-800"></p>
 <div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('gradeGroupEditor').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Cancel</button><button id="saveGradeGroupBtn" type="button" onclick="saveGradeGroups()" class="bg-emerald-600 text-white rounded-lg px-3 py-2 text-xs font-bold">Save Groups</button></div></div></div>
 </body>

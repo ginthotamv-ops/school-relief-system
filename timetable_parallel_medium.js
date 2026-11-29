@@ -16762,22 +16762,44 @@ function renderDynamicTeacherSections(){
     const label=document.createElement('label');label.className='flex items-center gap-2 text-xs font-bold';const chk=document.createElement('input');chk.type='checkbox';chk.value=name;chk.className=name==='All'?'tch-sec-chk-all':'tch-sec-chk';chk.checked=old.includes(name);chk.onchange=()=>name==='All'?toggleAllSectionsCheckbox(chk):onTeacherSectionCheckboxesChange(chk);label.append(chk,document.createTextNode(name==='All'?'සියලුම අංශ (All)':name));root.append(label);
   }
 }
-let gradeGroupDraft=[], gradeGroupOriginal='';
+let gradeGroupDraft=[], gradeGroupOriginal='', editingGradeGroup=null;
 function openGradeGroupEditor(){
   if(sessionStorage.getItem('activeSystemRole')!=='ADMIN'){alert('Admin only');return;}
   gradeGroupDraft=currentGradeGroups().map(g=>g.grades.slice());gradeGroupOriginal=JSON.stringify(currentGradeGroups());
-  const root=document.getElementById('gradeGroupPicker');root.replaceChildren();for(const g of [...gradeSettings].sort((a,b)=>a.grade-b.grade)){const l=document.createElement('label');l.className='flex items-center gap-1 text-sm';const c=document.createElement('input');c.type='checkbox';c.value=g.grade;l.append(c,document.createTextNode('G'+g.grade));root.append(l);}renderGradeGroupDraft();document.getElementById('gradeGroupEditor').classList.remove('hidden');
+  const root=document.getElementById('gradeGroupPicker');root.replaceChildren();for(const g of [...gradeSettings].sort((a,b)=>a.grade-b.grade)){const l=document.createElement('label');l.className='flex items-center gap-1 text-sm';const c=document.createElement('input');c.type='checkbox';c.value=g.grade;l.append(c,document.createTextNode('G'+g.grade));root.append(l);}resetGradeGroupPicker();renderGradeGroupDraft();document.getElementById('gradeGroupEditor').classList.remove('hidden');
 }
-function stageGradeGroup(){const chosen=[...document.querySelectorAll('#gradeGroupPicker input:checked')].map(c=>Number(c.value));if(!chosen.length){alert('Select grades first');return;}gradeGroupDraft=gradeGroupDraft.map(g=>g.filter(n=>!chosen.includes(n))).filter(g=>g.length);gradeGroupDraft.push(chosen);document.querySelectorAll('#gradeGroupPicker input').forEach(c=>c.checked=false);renderGradeGroupDraft();}
+function resetGradeGroupPicker(){
+  editingGradeGroup=null;
+  document.querySelectorAll('#gradeGroupPicker input').forEach(c=>c.checked=false);
+  document.getElementById('stageGradeGroupBtn').textContent='+ Create Group';
+  document.getElementById('cancelGradeGroupEditBtn').classList.add('hidden');
+  document.getElementById('gradeGroupEditHint').textContent='';
+}
+function editGradeGroup(grades){
+  editingGradeGroup=gradeGroupDraft.find(g=>gradeGroupLabel(g)===gradeGroupLabel(grades));
+  if(!editingGradeGroup)return;
+  document.querySelectorAll('#gradeGroupPicker input').forEach(c=>c.checked=editingGradeGroup.includes(Number(c.value)));
+  document.getElementById('stageGradeGroupBtn').textContent='Apply Group Changes';
+  document.getElementById('cancelGradeGroupEditBtn').classList.remove('hidden');
+  document.getElementById('gradeGroupEditHint').textContent='Editing '+gradeGroupLabel(grades)+'. Removed grades become a separate group; added grades move from their previous groups.';
+  document.getElementById('gradeGroupPicker').scrollIntoView({block:'nearest'});
+}
+function stageGradeGroup(){
+  const chosen=[...document.querySelectorAll('#gradeGroupPicker input:checked')].map(c=>Number(c.value));
+  if(!chosen.length){alert('Select at least one grade');return;}
+  gradeGroupDraft=gradeGroupDraft.map(g=>g.filter(n=>!chosen.includes(n))).filter(g=>g.length);
+  gradeGroupDraft.push(chosen);resetGradeGroupPicker();renderGradeGroupDraft();
+}
 function gradeGroupMigration(oldGroups,newGroups,sections){
   if(sections.includes('All'))return ['All'];const covered=new Set(oldGroups.filter(g=>sections.includes(g.label)).flatMap(g=>g.grades));
   if(sections.some(s=>!oldGroups.some(g=>g.label===s)))throw Error('Unknown existing teacher section: '+sections.join(', '));
   return newGroups.filter(g=>g.grades.some(n=>covered.has(n))).map(g=>g.label);
 }
 function draftGradeGroups(){return gradeGroupDraft.map(grades=>({grades:[...grades].sort((a,b)=>a-b),label:gradeGroupLabel(grades)})).sort((a,b)=>a.grades[0]-b.grades[0]);}
-function renderGradeGroupDraft(){const root=document.getElementById('gradeGroupPreview');root.replaceChildren();for(const g of draftGradeGroups()){const el=document.createElement('div');el.className='border rounded-lg p-2 text-sm font-bold';el.textContent='Group '+g.label+' : '+g.grades.map(n=>'G'+n).join(', ');root.append(el);}document.getElementById('gradeGroupImpact').textContent='Existing teachers will be mapped to every new group overlapping their old groups. Merging may expand their section eligibility; review teachers after saving.';}
+function renderGradeGroupDraft(){const root=document.getElementById('gradeGroupPreview');root.replaceChildren();for(const g of draftGradeGroups()){const el=document.createElement('div');el.className='border rounded-lg p-2 text-sm font-bold flex items-center justify-between gap-2';const label=document.createElement('span');label.textContent='Group '+g.label+' : '+g.grades.map(n=>'G'+n).join(', ');const btn=document.createElement('button');btn.type='button';btn.className='border border-indigo-200 rounded-lg px-3 py-1 text-xs text-indigo-700 bg-indigo-50';btn.textContent='Edit';btn.onclick=()=>editGradeGroup(g.grades);el.append(label,btn);root.append(el);}document.getElementById('gradeGroupImpact').textContent='Existing teachers will be mapped to every new group overlapping their old groups. Merging may expand their section eligibility; review teachers after saving.';}
 async function saveGradeGroups(){
   if(sessionStorage.getItem('activeSystemRole')!=='ADMIN')return;
+  if(editingGradeGroup){alert('Apply or cancel the current edit before saving.');return;}
   if(JSON.stringify(currentGradeGroups())!==gradeGroupOriginal){alert('Groups changed elsewhere. Reopen editor.');return;}
   const old=currentGradeGroups(), next=draftGradeGroups();let plans;
   try{plans=teachers.map(t=>({t,sections:gradeGroupMigration(old,next,t.sections||['All'])}));}catch(e){alert(e.message);return;}
