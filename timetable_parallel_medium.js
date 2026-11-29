@@ -23,7 +23,7 @@ function coreBuildRow(row,cls,cs) {
     const all=document.createElement('button');all.type='button';all.className='text-indigo-700 font-bold';all.textContent='All';all.onclick=()=>{days.forEach(x=>x.c.checked=true);coreSyncGroup(row);}; days.forEach(x=>x.c.onchange=()=>coreSyncGroup(row));line.appendChild(all);days.forEach(x=>line.appendChild(x.l));panel.appendChild(line);
   });
   row.dataset.coreManaged='1';
-  const old=row.querySelector('button'); if(old)old.remove();
+  const old=Array.from(row.children).find(el=>el.tagName==='BUTTON'); if(old)old.remove();
   details.querySelector('summary').title='Advanced teaching days'; row.appendChild(details);
 }
 function corePrepareAssignments(cs,rows) {
@@ -106,6 +106,7 @@ function resolveTeachersForDay(cls, sub, day) {
   const r = advRule(cls, sub);
   if (!r?.enabled) return advIds(primary);
   if (r.mode === 'PARALLEL_MEDIUM') return advParallelGroups(cls,sub,day).flatMap(g=>g.teacherIds);
+  if (r.coreManaged && r.coreTeacherIds && r.coreDays) { const d=normalizeDayNumber(day); return advCanonical(r.coreTeacherIds).filter((id,i)=>r.coreDays['t'+i]?.[d]==='1'); }
   if (r.mode === 'CO_TEACHING') return advCanonical(r.teacherIds);
   if (r.mode === 'DAY_BASED') return advCanonical(r.dayTeachers?.[normalizeDayNumber(day)]);
   return [];
@@ -318,167 +319,7 @@ document.addEventListener("click", (e) => {
 });
 
     
-window.saveSubjectTeachersAssignment = function() {
-  const draft = window.currentEditingSubject;
-  const cs = draft && ((curriculumSubjects || []).find(c => String(c.id) === String(draft.id) || (cleanGradeNum(c.grade) === cleanGradeNum(draft.grade) && cleanSubjectKey(c.subject) === cleanSubjectKey(draft.subject))) || draft);
-  if (!cs) {
-    alert("දෝෂයකි: විෂය දත්ත හඳුනාගත නොහැක. කරුණාකර නැවත 'ගුරුවරුන්' බොත්තම ඔබන්න.");
-    return;
-  }
-
-  const subKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(cs.subject) : cs.subject.trim().toLowerCase();
-  const grade = typeof cleanGradeNum === "function" ? cleanGradeNum(cs.grade) : Number(cs.grade);
-
-  let assignedCount = 0;
-  const assignedTeacherIdsSet = new Set();
-  window.classSubjectAllocations = window.classSubjectAllocations || {};
-
-  // 1. LocalStorage Backup කියවා ගැනීම
-  let clusterStorage = {};
-  try {
-    clusterStorage = JSON.parse(localStorage.getItem("sch_cluster_groups_v1") || "{}");
-  } catch (e) { clusterStorage = {}; }
-
-  let savedGroupsList = [];
-  let excludedClassNames = [];
-
-  // Modal එකේ ඇති සියලු පන්ති පේළි තෝරා ගැනීම
-  const rows = document.querySelectorAll("#subModalClassList > div");
-
-  rows.forEach(row => {
-    const sel = row.querySelector(".sub-teacher-assign-select");
-    const groupSel = row.querySelector(".sub-cluster-group-select");
-    const excludeChk = row.querySelector(".sub-exclude-class-chk");
-
-    if (!sel) return;
-
-    // පන්තියේ Identifier එක ලබාගැනීම
-    let classIdentifier = sel.getAttribute("data-class-identifier") 
-                       || (groupSel && groupSel.getAttribute("data-class-identifier"))
-                       || (excludeChk && excludeChk.getAttribute("data-class-identifier"));
-
-    if (!classIdentifier) {
-      const nameSpan = row.querySelector("span");
-      if (nameSpan) classIdentifier = nameSpan.textContent.trim();
-    }
-
-    const cls = (schoolClasses || []).find(c => 
-      String(c.id).trim().toLowerCase() === String(classIdentifier).trim().toLowerCase() || 
-      String(c.name).trim().toLowerCase() === String(classIdentifier).trim().toLowerCase()
-    );
-
-    if (!cls) return;
-
-    cls.subjectTeachers = cls.subjectTeachers || {};
-    cls.combinedSubjectGroups = cls.combinedSubjectGroups || {};
-
-    const rawKey = `${String(cls.id || cls.name).trim()}___${subKey}`;
-    const safeKey = typeof makeAllocKey === "function" ? makeAllocKey(cls.id || cls.name, subKey) : rawKey;
-    const isExcluded = excludeChk ? Boolean(excludeChk.checked) : false;
-
-    // 🔴 1. පන්තියට විෂය අදාළ නොවේ (EXCLUDED) ලෙස සලකුණු කර ඇත්නම්:
-    if (isExcluded) {
-      cls.subjectTeachers[subKey] = "EXCLUDED";
-      window.classSubjectAllocations[rawKey] = "EXCLUDED";
-      window.classSubjectAllocations[safeKey] = "EXCLUDED";
-
-      // Group දත්ත ඉවත් කිරීම
-      delete cls.combinedSubjectGroups[subKey];
-      delete clusterStorage[rawKey];
-      delete clusterStorage[safeKey];
-
-      excludedClassNames.push(cls.name || classIdentifier);
-      return; // මෙම පන්තියේ සෙසු කොටස් මඟහරියි
-    }
-
-    // 🔴 2. සාමාන්‍ය පරිදි ගුරුවරයා සුරැකීම:
-    const teacherId = sel.value ? String(sel.value).trim() : null;
-    if (teacherId) {
-      cls.subjectTeachers[subKey] = teacherId;
-      window.classSubjectAllocations[rawKey] = teacherId;
-      window.classSubjectAllocations[safeKey] = teacherId;
-      assignedTeacherIdsSet.add(teacherId);
-      assignedCount++;
-    } else {
-      delete cls.subjectTeachers[subKey];
-      delete window.classSubjectAllocations[rawKey];
-      delete window.classSubjectAllocations[safeKey];
-    }
-
-    // 🔴 3. Group දත්ත සුරැකීම:
-    const groupVal = (groupSel && groupSel.value) ? groupSel.value.trim() : "none";
-    if (groupVal && groupVal !== "none") {
-      cls.combinedSubjectGroups[subKey] = groupVal;
-      clusterStorage[rawKey] = groupVal;
-      clusterStorage[safeKey] = groupVal;
-      savedGroupsList.push(`${cls.name} ➔ ${groupVal.replace("group_", "Grp ")}`);
-    } else {
-      delete cls.combinedSubjectGroups[subKey];
-      delete clusterStorage[rawKey];
-      delete clusterStorage[safeKey];
-    }
-  } );
-
-  //------------- ගුරු හැඳුනුම්පත් ලැයිස්තුව යාවත්කාලීන කිරීම
-  cs.teacherIds = advIds([...assignedTeacherIdsSet,...(schoolClasses||[]).flatMap(c=>{const r=advRule(c,cs.subject);return cleanGradeNum(c.grade)===cleanGradeNum(cs.grade)&&r?.enabled ? advRuleIds(r) : [];})]);
-
-  // applicableClassIds Sync කිරීම (Exclude කළ පන්ති ඉවත් කර ඉතිරි පන්ති ලැයිස්තුව සැකසීම)
-  const allClassesOfGrade = (schoolClasses || []).filter(c => cleanGradeNum(c.grade) === grade);
-  if (excludedClassNames.length > 0) {
-    cs.applicableClassIds = allClassesOfGrade
-      .filter(c => !excludedClassNames.includes(c.name || c.id))
-      .map(c => String(c.id || c.name).trim());
-  } else {
-    cs.applicableClassIds = [];
-  }
-
-  // LocalStorage Backups සුරැකීම
-  try {
-    localStorage.setItem("sch_permanent_allocations_v1", JSON.stringify(window.classSubjectAllocations));
-    localStorage.setItem("sch_cluster_groups_v1", JSON.stringify(clusterStorage));
-  } catch (e) {
-    console.error("Storage error:", e);
-  }
-
-  // ප්‍රධාන Storage (Firebase ඇතුළුව) සුරැකීම
-  if (typeof saveAllToStorage === "function") {
-    saveAllToStorage();
-  }
-
-  // UI වගු Refresh කිරීම
-  if (typeof renderCurriculumTable === "function") renderCurriculumTable();
-  if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
-  if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
-
-  // Quota Tray Refresh කිරීම
-  const activeClassSelect = document.getElementById("activeClassSelect") || document.getElementById("classTimetableSelectClass");
-  if (activeClassSelect && activeClassSelect.value && typeof renderSubjectQuotaTray === "function") {
-    renderSubjectQuotaTray(activeClassSelect.value);
-  }
-
-  // Modal වැසීම
-  const modal = document.getElementById("subjectTeachersModal");
-  if (modal) modal.classList.add("hidden");
-
-  // 🔴 4. සවිස්තරාත්මක නව Alert පණිවිඩය
-  let msg = `සාර්ථකයි! '${cs.subject}' විෂය සැකසුම් සුරකින ලදි.\n\n`;
-  if (excludedClassNames.length > 0) {
-    msg += `🚫 අදාළ නොවන ලෙස ඉවත් කළ පන්ති (${excludedClassNames.length}):\n• ${excludedClassNames.join(", ")}\n\n`;
-  }
-  if (savedGroupsList.length > 0) {
-    msg += `🔗 ඒකාබද්ධ කාණ්ඩ (Groups):\n• ${savedGroupsList.join("\n• ")}\n\n`;
-  }
-  if (assignedCount > 0) {
-    msg += `⚪ ගුරුවරුන් පැවරූ පන්ති ගණන: ${assignedCount}\n`;
-  }
-  if (excludedClassNames.length === 0 && savedGroupsList.length === 0 && assignedCount === 0) {
-    msg += `කිසිදු පන්තියකට ගුරුවරයෙකු හෝ කාණ්ඩයක් තෝරා නැත.`;
-  }
-
-  alert(msg);
-};
-    
-    window.closeSubjectTeachersModal = function() {
+window.closeSubjectTeachersModal = function() {
       const modal = document.getElementById("subjectTeachersModal");
       if (modal) modal.classList.add("hidden");
     };
@@ -6772,7 +6613,7 @@ function openSubjectTeachersModal(arg1, arg2) {
         }
       }
 
-      return `<option value="${t.id}" style="font-weight: normal;" ${isSelected ? "selected" : ""} ${isDisabled ? "disabled class='text-slate-400 bg-slate-100'" : ""}>${labelText}</option>`;
+      return `<option value="${t.id}" style="font-weight: normal;" ${(!isExcluded && advKey(t.id) === advKey(currentTeacherId)) ? "selected" : ""} ${isDisabled ? "disabled class='text-slate-400 bg-slate-100'" : ""}>${labelText}</option>`;
     };
 
     const isNoneSelected = (!currentTeacherId || currentTeacherId === "NONE" || currentTeacherId === "") ? "selected" : "";
@@ -11520,7 +11361,9 @@ function makeAllocKey(classId, subject) {
     // =========================================================================
 
 
-function saveSubjectTeachersAssignmentV2() {
+async function saveSubjectTeachersAssignmentV2() {
+  const saveBtn = document.getElementById('btnSaveSubjectTeachersV2');
+  if (saveBtn?.disabled) return;
   const advancedSubject = window.currentEditingSubject?.subject;
   if (advancedSubject) {
     const conflict = Array.from(document.querySelectorAll('#subModalClassList > div')).some(row => {
@@ -11731,7 +11574,11 @@ function saveSubjectTeachersAssignmentV2() {
   }
 
   // Storage & UI Refresh
-  if (typeof saveAllToStorage === "function") saveAllToStorage();
+  if (saveBtn) saveBtn.disabled = true;
+  let persisted;
+  try { persisted = await saveAllToStorage(true); }
+  catch (error) { alert('Save failed: ' + error.message + '. Retry before leaving.'); return; }
+  finally { if (saveBtn) saveBtn.disabled = false; }
   if (typeof renderCurriculumTable === "function") renderCurriculumTable();
   if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
   if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
@@ -11745,7 +11592,7 @@ function saveSubjectTeachersAssignmentV2() {
   if (modal) modal.classList.add("hidden");
 
   // නව විස්තරාත්මක Alert පණිවිඩය
-  let msg = `සාර්ථකයි! '${cs.subject}' විෂය සැකසුම් සුරකින ලදි.\n\n`;
+  let msg = `${persisted === "cloud" ? "Firebase Save successful" : "Saved locally only (Firebase offline)"}! '${cs.subject}' විෂය සැකසුම් සුරකින ලදි.\n\n`;
   if (debugExcludedLog.length > 0) {
     msg += `🚫 අදාළ නොවන ලෙස ඉවත් කළ පන්ති (${debugExcludedLog.length}):\n• ${debugExcludedLog.join(", ")}\n\n`;
   }
@@ -11766,251 +11613,8 @@ function saveSubjectTeachersAssignmentV2() {
 window.saveSubjectTeachersAssignmentV2 = saveSubjectTeachersAssignmentV2;
 
     
-function saveSubjectTeachersAssignment() {
-  const advancedSubject = window.currentEditingSubject?.subject;
-  if (advancedSubject) {
-    const conflict = Array.from(document.querySelectorAll('#subModalClassList > div')).some(row => {
-      if(row.dataset.coreManaged)return false;
-      const sel=row.querySelector('.sub-teacher-assign-select');
-      const cls=advClass(sel?.dataset.classIdentifier);
-      const r=advRule(cls,advancedSubject);
-      if(!r?.enabled)return false;
-      const group=row.querySelector('.sub-cluster-group-select');
-      const excluded=row.querySelector('.sub-exclude-class-chk');
-      return excluded?.checked || (group?.value && group.value!=='none') || advKey(sel.value)!==advKey(getAssignedTeacherIdForClass(cls,advancedSubject));
-    });
-    if(conflict){alert('Advanced rule සක්‍රිය පන්තියක සාමාන්‍ය ගුරු පැවරුම, Group හෝ Exclude වෙනස් කිරීමට පළමුව Advanced rule අක්‍රිය කරන්න.');return;}
-  }
-  console.log("🔴 NEW saveSubjectTeachersAssignment FUNCTION TRIGGERED!");
+function saveSubjectTeachersAssignment() { return saveSubjectTeachersAssignmentV2(); }
 
-  const draft = window.currentEditingSubject;
-  const cs = draft && ((curriculumSubjects || []).find(c => String(c.id) === String(draft.id) || (cleanGradeNum(c.grade) === cleanGradeNum(draft.grade) && cleanSubjectKey(c.subject) === cleanSubjectKey(draft.subject))) || draft);
-  if (!cs) {
-    alert("විෂය දත්ත හඳුනාගත නොහැකි විය. කරුණාකර පිටුව Refresh කරන්න.");
-    return;
-  }
-
-  const subKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(cs.subject) : String(cs.subject).trim().toLowerCase();
-  const grade = typeof cleanGradeNum === "function" ? cleanGradeNum(cs.grade) : Number(cs.grade);
-
-  let clusterStorage = {};
-  try {
-    clusterStorage = JSON.parse(localStorage.getItem("sch_cluster_groups_v1") || "{}");
-  } catch (e) { clusterStorage = {}; }
-
-  window.classSubjectAllocations = window.classSubjectAllocations || {};
-  const assignedTeacherIdsSet = new Set();
-
-  const rows = document.querySelectorAll("#subModalClassList > div");
-  if (rows.length === 0) {
-    alert("දෝෂයකි: පන්ති ලැයිස්තුව හමු නොවීය.");
-    return;
-  }
-
-  try { corePrepareAssignments(cs,rows); } catch(e) { alert(e.message); return; }
-  const groupedMap = {};
-  const standaloneList = [];
-  const excludedList = [];
-
-  // පේළි කියවීම
-  rows.forEach(row => {
-    const groupSel = row.querySelector(".sub-cluster-group-select");
-    const teacherSel = row.querySelector(".sub-teacher-assign-select");
-    // පේළියේ ඇති ඕනෑම Checkbox එකක් නිවැරදිව හඳුනාගැනීම
-    const excludeChk = row.querySelector(".sub-exclude-class-chk");
-
-    if (!groupSel || !teacherSel) return;
-
-    let classIdentifier = (excludeChk && excludeChk.getAttribute("data-class-identifier"))
-                       || groupSel.getAttribute("data-class-identifier") 
-                       || groupSel.getAttribute("data-class-id")
-                       || teacherSel.getAttribute("data-class-identifier");
-
-    if (!classIdentifier) {
-      const nameSpan = row.querySelector("span");
-      if (nameSpan) classIdentifier = nameSpan.textContent.trim();
-    }
-
-    const groupVal = (groupSel.value || "none").trim();
-    const teacherId = advIds(teacherSel.value)[0] || null;
-    const isExcluded = excludeChk ? Boolean(excludeChk.checked) : false;
-
-    const cls = (schoolClasses || []).find(c => 
-      String(c.id).trim().toLowerCase() === String(classIdentifier).trim().toLowerCase() || 
-      String(c.name).trim().toLowerCase() === String(classIdentifier).trim().toLowerCase()
-    );
-
-    if (!cls) return;
-
-    const rowItem = { cls, classIdentifier: String(cls.id || cls.name).trim(), teacherId, groupVal };
-
-    if (isExcluded) {
-      excludedList.push(rowItem);
-    } else if (groupVal && groupVal !== "none") {
-      if (!groupedMap[groupVal]) groupedMap[groupVal] = [];
-      groupedMap[groupVal].push(rowItem);
-    } else {
-      standaloneList.push(rowItem);
-    }
-  });
-
-  let debugGroupLog = [];
-  let debugSingleLog = [];
-  let debugExcludedLog = [];
-
-  // 1. EXCLUDED පන්ති සටහන් කිරීම
-  excludedList.forEach(it => {
-    const cls = it.cls;
-    cls.subjectTeachers = cls.subjectTeachers || {};
-    cls.combinedSubjectGroups = cls.combinedSubjectGroups || {};
-
-    const rawKey = `${it.classIdentifier}___${subKey}`;
-    const safeKey = typeof makeAllocKey === "function" ? makeAllocKey(it.classIdentifier, subKey) : rawKey;
-    const keyId = typeof makeAllocKey === "function" ? makeAllocKey(cls.id, subKey) : `${cls.id}___${subKey}`;
-    const keyName = typeof makeAllocKey === "function" ? makeAllocKey(cls.name, subKey) : `${cls.name}___${subKey}`;
-
-    cls.subjectTeachers[subKey] = "EXCLUDED";
-    
-    delete cls.combinedSubjectGroups[subKey];
-    delete clusterStorage[rawKey];
-    delete clusterStorage[safeKey];
-
-    window.classSubjectAllocations[rawKey] = "EXCLUDED";
-    window.classSubjectAllocations[safeKey] = "EXCLUDED";
-    window.classSubjectAllocations[keyId] = "EXCLUDED";
-    window.classSubjectAllocations[keyName] = "EXCLUDED";
-
-    debugExcludedLog.push(cls.name || it.classIdentifier);
-  });
-
-  // 2. Groups සුරැකීම
-  Object.keys(groupedMap).forEach(grpKey => {
-    const groupItems = groupedMap[grpKey];
-    let commonTeacherId = null;
-    for (let i = groupItems.length - 1; i >= 0; i--) {
-      if (groupItems[i].teacherId) {
-        commonTeacherId = groupItems[i].teacherId;
-        break;
-      }
-    }
-
-    const groupNames = [];
-    groupItems.forEach(it => {
-      const cls = it.cls;
-      cls.subjectTeachers = cls.subjectTeachers || {};
-      cls.combinedSubjectGroups = cls.combinedSubjectGroups || {};
-
-      const rawKey = `${it.classIdentifier}___${subKey}`;
-      const safeKey = typeof makeAllocKey === "function" ? makeAllocKey(it.classIdentifier, subKey) : rawKey;
-
-      cls.combinedSubjectGroups[subKey] = grpKey;
-      clusterStorage[rawKey] = grpKey;
-      clusterStorage[safeKey] = grpKey;
-
-      if (commonTeacherId) {
-        cls.subjectTeachers[subKey] = commonTeacherId;
-        window.classSubjectAllocations[rawKey] = commonTeacherId;
-        window.classSubjectAllocations[safeKey] = commonTeacherId;
-        assignedTeacherIdsSet.add(commonTeacherId);
-      } else {
-        delete cls.subjectTeachers[subKey];
-        delete window.classSubjectAllocations[rawKey];
-        delete window.classSubjectAllocations[safeKey];
-      }
-      groupNames.push(cls.name || it.classIdentifier);
-    });
-    debugGroupLog.push(`${grpKey.replace("group_", "Grp ")}: [${groupNames.join(" + ")}]`);
-  });
-
-  // 3. තනි පන්ති සුරැකීම
-  standaloneList.forEach(it => {
-    const cls = it.cls;
-    cls.subjectTeachers = cls.subjectTeachers || {};
-    cls.combinedSubjectGroups = cls.combinedSubjectGroups || {};
-
-    const rawKey = `${it.classIdentifier}___${subKey}`;
-    const safeKey = typeof makeAllocKey === "function" ? makeAllocKey(it.classIdentifier, subKey) : rawKey;
-
-    delete cls.combinedSubjectGroups[subKey];
-    delete clusterStorage[rawKey];
-    delete clusterStorage[safeKey];
-
-    if (it.teacherId) {
-      cls.subjectTeachers[subKey] = it.teacherId;
-      window.classSubjectAllocations[rawKey] = it.teacherId;
-      window.classSubjectAllocations[safeKey] = it.teacherId;
-      assignedTeacherIdsSet.add(it.teacherId);
-      debugSingleLog.push(cls.name || it.classIdentifier);
-    } else {
-      delete cls.subjectTeachers[subKey];
-      delete window.classSubjectAllocations[rawKey];
-      delete window.classSubjectAllocations[safeKey];
-    }
-  });
-
-  try {
-    localStorage.setItem("sch_cluster_groups_v1", JSON.stringify(clusterStorage));
-    localStorage.setItem("sch_permanent_allocations_v1", JSON.stringify(window.classSubjectAllocations));
-  } catch (e) { console.error(e); }
-
-  cs.teacherIds = advIds([...assignedTeacherIdsSet,...(schoolClasses||[]).flatMap(c=>{const r=advRule(c,cs.subject);return cleanGradeNum(c.grade)===cleanGradeNum(cs.grade)&&r?.enabled ? advRuleIds(r) : [];})]);
-
-  // applicableClassIds Sync කිරීම
-  const allClassesOfGrade = (schoolClasses || []).filter(c => cleanGradeNum(c.grade) === grade);
-  if (excludedList.length > 0) {
-    cs.applicableClassIds = allClassesOfGrade
-      .filter(c => !excludedList.some(ex => 
-        String(ex.cls.id || ex.cls.name).trim().toLowerCase() === String(c.id || c.name).trim().toLowerCase()
-      ))
-      .map(c => String(c.id || c.name).trim());
-  } else {
-    cs.applicableClassIds = [];
-  }
-
-  // Master Array Update
-  const targetCsInArray = (window.curriculumSubjects || []).find(c => 
-    String(c.id) === String(cs.id) || 
-    (cleanGradeNum(c.grade) === grade && cleanSubjectKey(c.subject) === subKey)
-  );
-  if (targetCsInArray) {
-    targetCsInArray.applicableClassIds = cs.applicableClassIds;
-    targetCsInArray.teacherIds = cs.teacherIds;
-  }
-
-  // Storage & UI Refresh
-  if (typeof saveAllToStorage === "function") saveAllToStorage();
-  if (typeof renderCurriculumTable === "function") renderCurriculumTable();
-  if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
-  if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
-
-  const activeClassSelect = document.getElementById("activeClassSelect") || document.getElementById("classTimetableSelectClass");
-  if (activeClassSelect && activeClassSelect.value && typeof renderSubjectQuotaTray === "function") {
-    renderSubjectQuotaTray(activeClassSelect.value);
-  }
-
-  const modal = document.getElementById("subjectTeachersModal");
-  if (modal) modal.classList.add("hidden");
-
-  // නිවැරදි Alert පණිවිඩය
-  let msg = `සාර්ථකයි! '${cs.subject}' විෂය සැකසුම් සුරකින ලදි.\n\n`;
-  if (debugExcludedLog.length > 0) {
-    msg += `🚫 අදාළ නොවන ලෙස ඉවත් කළ පන්ති (${debugExcludedLog.length}):\n• ${debugExcludedLog.join(", ")}\n\n`;
-  }
-  if (debugGroupLog.length > 0) {
-    msg += `🔗 ඒකාබද්ධ කාණ්ඩ (Groups):\n• ${debugGroupLog.join("\n• ")}\n\n`;
-  }
-  if (debugSingleLog.length > 0) {
-    msg += `⚪ ගුරුවරුන් පැවරූ තනි පන්ති (${debugSingleLog.length}):\n• ${debugSingleLog.join(", ")}\n\n`;
-  }
-  if (debugGroupLog.length === 0 && debugSingleLog.length === 0 && debugExcludedLog.length === 0) {
-    msg += `කිසිදු පන්තියකට ගුරුවරයෙකු හෝ කාණ්ඩයක් තෝරා නැත.`;
-  }
-
-  alert(msg);
-}
-
-// Window එකට සෘජුවම අනුයුක්ත කිරීම
-window.saveSubjectTeachersAssignment = saveSubjectTeachersAssignment;
     // =========================================================================
     // BULK ALLOCATION REMOVAL CONTROLLER (GRADE / SUBJECT / ALL)
     // =========================================================================
@@ -12066,6 +11670,7 @@ window.saveSubjectTeachersAssignment = saveSubjectTeachersAssignment;
       // A. schoolClasses තුළින් subjectTeachers ඉවත් කිරීම
       targetClasses.forEach(cls => {
         cls.subjectTeachers = {};
+        cls.advancedTeacherRules = {};
       });
 
       // B. classSubjectAllocations සහ LocalStorage backup පිරිසිදු කිරීම
@@ -12137,6 +11742,7 @@ window.saveSubjectTeachersAssignment = saveSubjectTeachersAssignment;
         if (cls.subjectTeachers && cls.subjectTeachers[subKey]) {
           delete cls.subjectTeachers[subKey];
         }
+        if(cls.advancedTeacherRules) delete cls.advancedTeacherRules[subKey];
       });
 
       // B. classSubjectAllocations සහ LocalStorage backup පිරිසිදු කිරීම
@@ -12200,6 +11806,7 @@ window.saveSubjectTeachersAssignment = saveSubjectTeachersAssignment;
       // A. සියලු පන්තිවල subjectTeachers හිස් කිරීම
       (schoolClasses || []).forEach(cls => {
         cls.subjectTeachers = {};
+        cls.advancedTeacherRules = {};
       });
 
       // B. මතකයන් සහ Backups හිස් කිරීම
@@ -13413,28 +13020,8 @@ function handleDeleteCurriculum(id) {
 
   
     function attachSubjectModalSaveBtn() {
-      // ක්‍රමය 1: ID එක මඟින්
-      const btnById = document.getElementById("btnSaveSubjectTeachersModal");
-      if (btnById) {
-        btnById.onclick = function(e) {
-          e.preventDefault();
-          saveSubjectTeachersAssignment();
-        };
-      }
-
-      // ක්‍රමය 2: Modal එක ඇතුළත ඇති ඕනෑම Save බොත්තමක් ස්වයංක්‍රීයව සොයා ගැනීම
-      const modal = document.getElementById("subjectTeachersModal");
-      if (modal) {
-        const btns = modal.querySelectorAll("button");
-        btns.forEach(b => {
-          if (b.innerText.includes("Save") || b.innerText.includes("සුරකින්න")) {
-            b.onclick = function(e) {
-              e.preventDefault();
-              saveSubjectTeachersAssignment();
-            };
-          }
-        });
-      }
+      const btn = document.getElementById('btnSaveSubjectTeachersV2');
+      if (btn) btn.onclick = e => { e.preventDefault(); return saveSubjectTeachersAssignmentV2(); };
     }
 
 window.openBasketSetupModal = openBasketSetupModal;
@@ -13631,7 +13218,7 @@ function decodeFirebaseData(obj) {
     // =========================================================================
 // ONE-BY-ONE COMBINED SUBJECT BUILDER CONTROLLER
 // =========================================================================
-function saveAllToStorage() {
+function saveAllToStorage(waitForCloud = false) {
   // 1. විෂය නිර්දේශ දත්ත පිරිසිදු කිරීම (applicableClassIds සහ periodType ඇතුළත්ව)
   const cleanCurriculum = (Array.isArray(curriculumSubjects) ? curriculumSubjects : Object.values(curriculumSubjects || {})).map((cs, idx) => ({
     id: cs.id || (typeof getSubjectUniqueId === "function" ? getSubjectUniqueId(cs, idx) : `cs_${cs.grade}_${idx}`),
@@ -13707,21 +13294,15 @@ function saveAllToStorage() {
     localStorage.setItem("sch_permanent_allocations_v1", JSON.stringify(currentAllocations));
   } catch (err) {
     console.error("LocalStorage Save Error:", err);
+    if (waitForCloud === true && !(isFirebaseActive && firebaseDb)) throw err;
   }
 
-  // Firebase Realtime Database වෙත යැවීම
-if (isFirebaseActive && firebaseDb) {
-  const firebasePayload = encodeFirebaseData(cleanPayload);
-
-  firebaseDb.ref("timetable_system").set(firebasePayload, (error) => {
-    if (error) {
-      console.error("Firebase Sync Error:", error);
-      alert("Firebase save failed. Changes are in browser storage only: " + (error.message || error));
-    } else {
-      console.log("Firebase Saved Successfully!");
-    }
-  });
-}
+  // V6: report confirmed cloud writes to the assignment editor.
+  if (isFirebaseActive && firebaseDb) {
+    const write = firebaseDb.ref("timetable_system").set(encodeFirebaseData(cleanPayload));
+    if (waitForCloud === true) return write.then(() => "cloud");
+    write.catch(error => { console.error("Firebase Sync Error:", error); alert("Firebase save failed: " + error.message); });
+  } else if (waitForCloud === true) return Promise.resolve("local");
 }
 
 window.saveAllToStorage = saveAllToStorage;
