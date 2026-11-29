@@ -421,10 +421,7 @@ window.closeSubjectTeachersModal = function() {
       renderClassTimetableGrid();
       renderIndividualTeacherSchedule();
       if (typeof populateTeacherSubjectDropdown === "function") populateTeacherSubjectDropdown();
-      if (typeof renderTeachersMasterList === "function") renderTeachersMasterList();
-      if (typeof renderCurriculumTable === "function") renderCurriculumTable();
-      if (typeof renderClassesList === "function") renderClassesList();
-      // ...
+
     }
 
 // =========================================================================
@@ -829,25 +826,14 @@ window.getSlotBackgroundStyle = getSlotBackgroundStyle;
             "Firebase data loaded and keys decoded successfully."
           );
 
+          // Refresh the comparison baseline from the applied cloud snapshot.
+          v3Baseline = v3BuildPayload();
+          for (const key of Object.keys(v3Baseline)) if (!Object.prototype.hasOwnProperty.call(data, key)) delete v3Baseline[key];
+          // Update relief data on every actual teacher-data change, including empty lists.
+          if (typeof syncTeachersToRelief === "function") syncTeachersToRelief();
           // 12. Refresh Entire UI
           if (typeof refreshAllUI === "function") {
             refreshAllUI();
-          }
-
-          // 13. Update Subject Quota / Drag Tray
-          const activeClassId =
-            window.currentSelectedClassId ||
-            (
-              schoolClasses && schoolClasses[0]
-                ? schoolClasses[0].id
-                : null
-            );
-
-          if (
-            activeClassId &&
-            typeof renderSubjectQuotaTray === "function"
-          ) {
-            renderSubjectQuotaTray(activeClassId);
           }
 
         } catch (error) {
@@ -980,7 +966,10 @@ function syncTeachersToRelief() {
 
   if (!Array.isArray(rawList) || rawList.length === 0) {
     // Firebase වෙතින් දත්ත ලැබීමට සුළු වේලාවක් ගතවේ නම් නැවත පරීක්ෂා කරයි
-    setTimeout(syncTeachersToRelief, 300);
+    window.schoolTeachers = [];
+    populateTeacherSelects();
+    updateLiveAttendanceBadges();
+    renderDailyReliefResults();
     return;
   }
 
@@ -1088,7 +1077,7 @@ function resetSystemData() {
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = function(e) {
+      reader.onload = async function(e) {
         try {
           const imported = JSON.parse(e.target.result);
           if (imported.grades) gradeSettings = imported.grades;
@@ -1097,10 +1086,10 @@ function resetSystemData() {
           if (imported.gradeMaster) gradeMasterSchedule = imported.gradeMaster;
           if (imported.teachers && imported.teachers.length > 0) teachers = imported.teachers;
           if (imported.schedule) masterSchedule = imported.schedule;
-          saveAllToStorage();
+          await saveAllToStorage(true);
           alert("Backup ගොනුවේ දත්ත සාර්ථකව Restore කරන ලදි!");
           location.reload();
-        } catch (err) { alert("වලංගු නොවන JSON Backup ගොනුවකි."); }
+        } catch (err) { alert("Restore failed: " + err.message); }
       };
       reader.readAsText(file);
     }
@@ -1113,6 +1102,33 @@ function resetSystemData() {
     }
 
 
+
+// V3: a fresh index per read-only pass; no stale cache after edits.
+function v3WorkloadIndex(schedule) {
+  const weekly = new Map(), daily = new Map(), legacyWeekly = new Map(), legacyDaily = new Map();
+  function add(w, d, id, day, period) {
+    if (!w.has(id)) w.set(id, new Set());
+    w.get(id).add(`${day}-P${period}`);
+    if (!d.has(id)) d.set(id, new Map());
+    const days = d.get(id);
+    if (!days.has(day)) days.set(day, new Set());
+    days.get(day).add(`P${period}`);
+  }
+  for (const slot of schedule || []) {
+    const day = normalizeDayNumber(slot.day), period = String(slot.period);
+    const ids = advSlotIds(slot).map(advKey);
+    for (const id of ids) add(weekly, daily, id, day, period);
+    // Preserve the original exact-ID fallback for legacy basket rows.
+    if (slot.isBasket && Array.isArray(slot.basketItems)) {
+      for (const item of slot.basketItems) if (!ids.includes(advKey(item.teacherId))) {
+        add(legacyWeekly, legacyDaily, item.teacherId, day, period);
+      }
+    }
+  }
+  const size = (a,b) => b ? new Set([...(a || []), ...b]).size : (a?.size || 0);
+  return {weekly: id => size(weekly.get(advKey(id)),legacyWeekly.get(id)),
+          daily: (id, day) => size(daily.get(advKey(id))?.get(normalizeDayNumber(day)),legacyDaily.get(id)?.get(normalizeDayNumber(day)))};
+}
 
     function calculateTeacherWeeklyWorkload(teacherId) {
       let unique = new Set();
@@ -1301,10 +1317,11 @@ function switchTab(tabId) {
   // 🔴 RELIEF TAB (සත්‍ය දත්ත 55 සහ නවීන UI එක පමණක් Refresh කිරීම)
   if (isRelief) {
     if (typeof syncTeachersToRelief === 'function') syncTeachersToRelief();
-    if (typeof populateTeacherSelects === 'function') populateTeacherSelects();
-    if (typeof updateLiveAttendanceBadges === 'function') updateLiveAttendanceBadges();
-    if (typeof renderDailyReliefResults === 'function') renderDailyReliefResults();
-    // ⚠️ පැරණි renderReliefAttendance() ශ්‍රිතය මෙතැනින් ඉවත් කර ඇත
+    else {
+      if (typeof populateTeacherSelects === 'function') populateTeacherSelects();
+      if (typeof updateLiveAttendanceBadges === 'function') updateLiveAttendanceBadges();
+      if (typeof renderDailyReliefResults === 'function') renderDailyReliefResults();
+    }
   }
   
   // 🔵 ශ්‍රේණියේ කාලසටහන (Grade Master)
@@ -9596,10 +9613,11 @@ window.removeTimetableSlot = removeTimetableSlot;
       const tbody = document.getElementById("classesListTableBody");
       if (!tbody) return;
       tbody.innerHTML = "";
+      const rows = [];
 
       schoolClasses.slice().sort(v7ClassSort).forEach(c => {
         const teacher = teachers.find(t => t.id === c.classTeacherId);
-        tbody.innerHTML += `
+        rows.push(`
           <tr class="border-b hover:bg-slate-50">
             <td class="p-2.5 font-bold text-slate-800">${c.name}</td>
             <td class="p-2.5 text-slate-600">Grade ${c.grade}</td>
@@ -9618,8 +9636,9 @@ window.removeTimetableSlot = removeTimetableSlot;
               <button type="button" onclick="handleDeleteClass('${c.id}')" class="text-red-600 hover:text-red-800 font-bold text-[11px]">මකන්න</button>
             </td>
           </tr>
-        `;
+        `);
       });
+      tbody.innerHTML = rows.join("");
       populateClassTeacherSelect();
     }
 
@@ -9819,6 +9838,7 @@ function renderTeachersMasterList() {
   const tbody = document.getElementById("teachersMasterTableBody");
   if (!tbody) return;
   tbody.innerHTML = "";
+      const rows = [];
 
   // 🟢 1. පාසල් අංකය (1, 2, 3...) අනුපිළිවෙළට ලැයිස්තුව සකස් කිරීම
   const sortedTeachers = (window.teachers && window.teachers.length > 0 ? window.teachers : (teachers || [])).slice();
@@ -9831,8 +9851,9 @@ function renderTeachersMasterList() {
     return String(a.name || "").localeCompare(String(b.name || ""));
   });
 
+  const workload = v3WorkloadIndex(masterSchedule);
   sortedTeachers.forEach(t => {
-    const load = calculateTeacherWeeklyWorkload(t.id);
+    const load = workload.weekly(t.id);
     const isCapped = load >= 35;
     const sectionsBadges = (t.sections || []).map(s => `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 mr-1">${s}</span>`).join('');
     
@@ -9842,7 +9863,7 @@ function renderTeachersMasterList() {
       ? `<span class="font-black text-indigo-900 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">${sNo}</span>`
       : `<span class="text-slate-400 italic text-xs">-</span>`;
 
-    tbody.innerHTML += `
+    rows.push(`
       <tr class="border-b hover:bg-slate-50">
         <td class="p-2.5 text-center">${displaySchoolNo}</td>
         <td class="p-2.5 font-bold text-slate-800">${t.name}</td>
@@ -9857,8 +9878,9 @@ function renderTeachersMasterList() {
           <button type="button" onclick="handleDeleteTeacher('${t.id}')" class="text-red-600 hover:text-red-800 font-bold text-[11px]">මකන්න</button>
         </td>
       </tr>
-    `;
+    `);
   });
+      tbody.innerHTML = rows.join("");
 }
 
 
@@ -11150,6 +11172,17 @@ function cleanSubjectKey(str) {
 }
 
     // 3. පන්තියකට අදාළ විෂය ගුරුවරයාගේ ID එක ස්ථිරව සොයාගැනීම (Multi-layer Fallback)
+let v3AllocationRaw, v3AllocationParsed, v3ReadScope = 0;
+function v3ReadAllocations() {
+  if (v3ReadScope && v3AllocationRaw !== undefined) return v3AllocationParsed;
+  const raw = localStorage.getItem("sch_permanent_allocations_v1") || "{}";
+  if (raw !== v3AllocationRaw) {
+    const parsed = JSON.parse(raw);
+    v3AllocationRaw = raw;
+    v3AllocationParsed = parsed;
+  }
+  return v3AllocationParsed;
+}
    function getAssignedTeacherIdForClass(cls, subjectName) {
   if (!cls || !subjectName) return null;
 
@@ -11187,7 +11220,7 @@ function cleanSubjectKey(str) {
 
   // ස්ථරය 2: LocalStorage Dedicated Backup එකෙන් පරීක්ෂාව
   try {
-    const localBackup = JSON.parse(localStorage.getItem("sch_permanent_allocations_v1") || "{}");
+    const localBackup = v3ReadAllocations();
     const k1 = `${classIdStr}___${subKey}`;
     const k2 = `${classNameStr}___${subKey}`;
     const bVal = localBackup[k1] || localBackup[k2];
@@ -11536,11 +11569,6 @@ async function saveSubjectTeachersAssignmentV2() {
   if (typeof renderCurriculumTable === "function") renderCurriculumTable();
   if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
   if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
-
-  const activeClassSelect = document.getElementById("activeClassSelect") || document.getElementById("classTimetableSelectClass");
-  if (activeClassSelect && activeClassSelect.value && typeof renderSubjectQuotaTray === "function") {
-    renderSubjectQuotaTray(activeClassSelect.value);
-  }
 
   const modal = document.getElementById("subjectTeachersModal");
   if (modal) modal.classList.add("hidden");
@@ -12550,6 +12578,7 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
       const tbody = document.getElementById("curriculumTableBody");
       if (!tbody) return;
       tbody.innerHTML = "";
+      const rows = [];
 
       let list = filterGrade !== "All"
         ? (curriculumSubjects || []).filter(c => cleanGradeNum(c.grade) === cleanGradeNum(filterGrade))
@@ -12619,7 +12648,7 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
         }
 
         // 🔴 වෙනස්කම 3: <td class="p-2.5 text-center whitespace-nowrap">${typeBadge}</td> තීරුව එක් කිරීම
-        tbody.innerHTML += `
+        rows.push(`
           <tr class="border-b hover:bg-slate-50/80 transition">
             <td class="p-2.5 font-bold text-indigo-700 text-xs whitespace-nowrap">Grade ${cs.grade}</td>
             <td class="p-2.5 font-bold text-slate-500 text-xs whitespace-nowrap">${secName}</td>
@@ -12638,8 +12667,9 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
               <button type="button" onclick="handleDeleteCurriculum('${cs.id}')" class="text-red-600 hover:text-red-800 font-bold text-[11px] px-1.5 py-1">Delete</button>
             </td>
           </tr>
-        `;
+        `);
       });
+      tbody.innerHTML = rows.join("");
     }
 
     // Global Window Functions
@@ -13179,7 +13209,7 @@ function decodeFirebaseData(obj) {
     // =========================================================================
 // ONE-BY-ONE COMBINED SUBJECT BUILDER CONTROLLER
 // =========================================================================
-function saveAllToStorage(waitForCloud = false) {
+function v3BuildPayload() {
   // 1. විෂය නිර්දේශ දත්ත පිරිසිදු කිරීම (applicableClassIds සහ periodType ඇතුළත්ව)
   const cleanCurriculum = (Array.isArray(curriculumSubjects) ? curriculumSubjects : Object.values(curriculumSubjects || {})).map((cs, idx) => ({
     id: cs.id || (typeof getSubjectUniqueId === "function" ? getSubjectUniqueId(cs, idx) : `cs_${cs.grade}_${idx}`),
@@ -13246,7 +13276,32 @@ function saveAllToStorage(waitForCloud = false) {
     clusterGroups: currentClusters || {}
   };
 
-  const cleanPayload = JSON.parse(JSON.stringify(rawPayload));
+  return JSON.parse(JSON.stringify(rawPayload));
+}
+
+// V3: top-level atomic partial writes, retaining Firebase acknowledgement.
+let v3Baseline = null;
+let v3Pending = null;
+let v3WritesInFlight = 0;
+function v3SyncStatus(message) {
+  const el = document.getElementById("v3SyncStatus");
+  if (el) el.textContent = message;
+}
+function v3Patch(before, after) {
+  const patch = {};
+  for (const key of Object.keys(after)) {
+    if (before !== null && !Object.prototype.hasOwnProperty.call(before,key) && after[key] && typeof after[key] === "object" && Object.keys(after[key]).length === 0) continue;
+    if (before === null || JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+      patch[key] = encodeFirebaseData(after[key]);
+    }
+  }
+  return patch;
+}
+function saveAllToStorage(waitForCloud = false) {
+  const start = performance.now();
+  const cleanPayload = v3BuildPayload();
+  const currentClusters = cleanPayload.clusterGroups;
+  const currentAllocations = cleanPayload.classSubjectAllocations;
 
   // 🔴 3. LocalStorage Backups සියල්ල එකවර යාවත්කාලීන කිරීම
   try {
@@ -13258,12 +13313,41 @@ function saveAllToStorage(waitForCloud = false) {
     if (waitForCloud === true && !(isFirebaseActive && firebaseDb)) throw err;
   }
 
-  // V6: report confirmed cloud writes to the assignment editor.
   if (isFirebaseActive && firebaseDb) {
-    const write = firebaseDb.ref("timetable_system").set(encodeFirebaseData(cleanPayload));
-    if (waitForCloud === true) return write.then(() => "cloud");
+    const patch = v3Patch(v3Baseline, cleanPayload);
+    const keys = Object.keys(patch);
+    if (!keys.length) {
+      const existing = v3Pending || Promise.resolve("cloud");
+      return waitForCloud === true ? existing : undefined;
+    }
+    // Set baseline before update because Firebase may emit a local event immediately.
+    v3Baseline = cleanPayload;
+    const ref = firebaseDb.ref("timetable_system");
+    const networkStart = performance.now();
+    v3WritesInFlight++;
+    v3SyncStatus("Saving to cloud…");
+    const write = ref.update(patch).then(() => {
+      v3Record("Firebase acknowledgement", networkStart, keys.join(", "));
+      v3WritesInFlight--;
+      if (!v3WritesInFlight) v3SyncStatus("Cloud saved");
+      return "cloud";
+    }).catch(error => {
+      // Force a fresh comparison on retry; never claim a failed write succeeded.
+      v3Baseline = null;
+      v3WritesInFlight--;
+      v3SyncStatus("Save failed — retry");
+      throw error;
+    });
+    v3Pending = write;
+    write.then(() => { if (v3Pending === write) v3Pending = null; }, () => { if (v3Pending === write) v3Pending = null; });
+    v3Record("Local save preparation", start, keys.join(", "));
+    if (waitForCloud === true) return write;
     write.catch(error => { console.error("Firebase Sync Error:", error); alert("Firebase save failed: " + error.message); });
-  } else if (waitForCloud === true) return Promise.resolve("local");
+  } else {
+    v3Record("Local-only save", start);
+    v3SyncStatus("Saved locally only");
+    if (waitForCloud === true) return Promise.resolve("local");
+  }
 }
 
 window.saveAllToStorage = saveAllToStorage;
@@ -14861,6 +14945,7 @@ function runAutoReliefEngine() {
 const targetDayNum = normalizeDayNumber(window.activeDay ?? (typeof activeDay !== 'undefined' ? activeDay : 0));
 
   // 1. Load Map සකස් කිරීම
+  const workload = v3WorkloadIndex(masterSchedule);
   teacherList.forEach(t => {
     if (!t || t.isActive === false) return;
     const key = String(t.id).trim().toLowerCase();
@@ -14871,7 +14956,7 @@ const targetDayNum = normalizeDayNumber(window.activeDay ?? (typeof activeDay !=
       subject: t.subject || "සාමාන්‍ය",
       sections: t.sections || ["All"],
       isExempt: !!t.isExempt,
-      currentDayLoad: typeof calculateTeacherDailyWorkload === 'function' ? calculateTeacherDailyWorkload(t.id, targetDayNum) : 0,
+      currentDayLoad: workload.daily(t.id, targetDayNum),
       occupiedPeriods: new Set()
     };
   });
@@ -16807,3 +16892,28 @@ async function saveGradeGroups(){
   const btn=document.getElementById('saveGradeGroupBtn');btn.disabled=true;
   try{for(const g of gradeSettings){g.group=next.find(x=>x.grades.includes(Number(g.grade))).label; if('section' in g)g.section=g.group;}for(const x of plans)x.t.sections=x.sections;window.teachers=teachers;await saveAllToStorage(true);if(teachers.length)syncTeachersToRelief();cancelTeacherEdit();renderDynamicTeacherSections();document.querySelectorAll('.tch-sec-chk').forEach(c=>c.checked=false);document.querySelector('.tch-sec-chk-all').checked=true;refreshAllUI();document.getElementById('gradeGroupEditor').classList.add('hidden');}catch(e){alert('Save failed or not confirmed: '+e.message+' . Local changes may remain; check backup and cloud connection.');}finally{btn.disabled=false;}
 }
+
+// V3 diagnostics: run timetablePerformance.report() in the browser console.
+const v3Metrics = [];
+function v3Record(name, start, detail = "") {
+  v3Metrics.push({activity:name, milliseconds:Math.round((performance.now()-start)*100)/100, detail});
+  if (v3Metrics.length > 100) v3Metrics.shift();
+}
+window.timetablePerformance = {report: () => console.table(v3Metrics), clear: () => {v3Metrics.length=0;}};
+function v3Timed(name, fn) {
+  return function(...args) {const start=performance.now();try{return fn.apply(this,args);}finally{v3Record(name,start);}};
+}
+refreshAllUI = v3Timed("Full UI refresh", refreshAllUI);
+const v3OriginalCurriculumRender = renderCurriculumTable;
+renderCurriculumTable = v3Timed("Curriculum table", function(...args) {
+  v3AllocationRaw = undefined;
+  v3ReadScope++;
+  try { return v3OriginalCurriculumRender.apply(this,args); }
+  finally { v3ReadScope--; v3AllocationRaw = undefined; }
+});
+renderClassTimetableGrid = v3Timed("Class timetable", renderClassTimetableGrid);
+renderTeachersMasterList = v3Timed("Teacher table", renderTeachersMasterList);
+renderSubjectQuotaTray = v3Timed("Subject quota tray", renderSubjectQuotaTray);
+runAutoReliefEngine = v3Timed("Relief generation", runAutoReliefEngine);
+switchTab = v3Timed("Tab switch", switchTab);
+window.switchMainTab = switchTab;

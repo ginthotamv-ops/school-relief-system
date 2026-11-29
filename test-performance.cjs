@@ -1,0 +1,18 @@
+const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
+const source=fs.readFileSync(__dirname+'/timetable_parallel_medium.js','utf8');
+function segment(a,b){const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i>=0&&j>i);return source.slice(i,j);}
+const store=new Map(); let calls=[]; let rejectNext=false;
+const context=vm.createContext({console,performance,localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},window:{},document:{getElementById:()=>null},alert:()=>{},isFirebaseActive:true,firebaseDb:{ref:()=>({update:patch=>{calls.push(JSON.parse(JSON.stringify(patch)));return rejectNext?(rejectNext=false,Promise.reject(new Error('denied'))):Promise.resolve();}})},gradeSettings:[],schoolClasses:[],curriculumSubjects:[],teachers:[],gradeMasterSchedule:[],masterSchedule:[],v3Record:()=>{}});
+vm.runInContext(segment('function advKey(v)','function advClass(id)')+segment('function advSlotIds(slot)','function advTeacherNames(slot)')+segment('function normalizeDayNumber(d)','function syncActiveDayWithToday()')+segment('function v3WorkloadIndex(schedule)','    function getGradeScheduledSubjectCount')+segment('function encodeFirebaseData(obj)','function decodeFirebaseData(obj)')+segment('function v3BuildPayload()','window.saveAllToStorage = saveAllToStorage;')+`\nfunction encodeFirebaseKey(k){return k;} function advMediums(){return [];} `,context);
+const run=code=>vm.runInContext(code,context);
+(async()=>{
+run(`masterSchedule=[{day:'Monday',period:1,teacherId:'T1'},{day:0,period:1,teacherId:'T1',isCombined:true},{day:0,period:2,teacherIds:['T1','T2']},{day:1,period:1,isBasket:true,basketItems:[{teacherIds:['T2'],teacherId:'T3'},{teacherId:'T1'}]},{day:2,period:4,basketItems:{a:{teacherIds:['T4','T2']}}}];`);
+assert(run(`['T1','T2','T3','T4','t3','missing'].every(id=>{const idx=v3WorkloadIndex(masterSchedule);return idx.weekly(id)===calculateTeacherWeeklyWorkload(id)&&[0,1,2,3,4].every(day=>idx.daily(id,day)===calculateTeacherDailyWorkload(id,day))})`));
+console.log('PASS workload parity (ordinary, combined, multiple teachers, legacy and object baskets)');
+run(`v3Baseline=v3BuildPayload();teachers=[{id:'T1',name:'Teacher',sections:['6-7']}];`);assert.equal(await run('saveAllToStorage(true)'),'cloud');assert.deepEqual(Object.keys(calls.at(-1)),['teachers']);console.log('PASS teacher-only atomic patch');
+run(`gradeSettings=[{grade:6,group:'6-8'}];teachers[0].sections=['6-8'];`);await run('saveAllToStorage(true)');assert.deepEqual(Object.keys(calls.at(-1)),['grades','teachers']);console.log('PASS grade and teacher migration in one atomic patch');
+const n=calls.length;await run('saveAllToStorage(true)');assert.equal(calls.length,n);console.log('PASS unchanged payload skips network write');
+run('teachers[0].name="changed"');rejectNext=true;await assert.rejects(run('saveAllToStorage(true)'),/denied/);assert(run('v3Baseline===null'));await run('saveAllToStorage(true)');console.log('PASS rejected save propagates, retry sends data');
+// Synthetic benchmark, isolated computation only.
+const bench=run(`(()=>{masterSchedule=Array.from({length:4800},(_,i)=>({day:i%5,period:i%8+1,teacherIds:['T'+(i%90),'T'+((i+7)%90)]}));const ids=Array.from({length:90},(_,i)=>'T'+i);let a=performance.now();const old=ids.map(calculateTeacherWeeklyWorkload);let b=performance.now();const idx=v3WorkloadIndex(masterSchedule);const next=ids.map(idx.weekly);let c=performance.now();return {oldMs:b-a,newMs:c-b,parity:JSON.stringify(old)===JSON.stringify(next)};})()`);assert(bench.parity);console.log('Synthetic workload benchmark (ms):',bench);
+})().catch(e=>{console.error(e);process.exitCode=1;});

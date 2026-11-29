@@ -1,0 +1,6 @@
+PASS workload parity (ordinary, combined, multiple teachers, legacy and object baskets)
+PASS teacher-only atomic patch
+PASS grade and teacher migration in one atomic patch
+PASS unchanged payload skips network write
+PASS rejected save propagates, retry sends data
+Synthetic workload benchmark (ms): { oldMs: 1146.850752, newMs: 15.28218599999991, parity: true }
