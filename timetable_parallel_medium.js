@@ -988,7 +988,7 @@ function syncTeachersToRelief() {
   window.schoolTeachers = rawList.map(t => ({
     id: t.id || t.teacherId || "T-ID",
     name: t.name || t.teacherName || "ගුරු භවතා",
-    sections: t.sections || (t.section ? [t.section] : ["8-11"]),
+    sections: t.sections || (t.section ? [t.section] : ["All"]),
     subject: t.subject || t.mainSubject || "",
     subjects: t.subjects || (t.subject ? [t.subject] : []),
     teachingMediums: advMediums(t),
@@ -1109,7 +1109,7 @@ function resetSystemData() {
     // 4. CALCULATION HELPERS & NAVIGATION
     // =========================================================================
     function getSectionOfGrade(gradeNum) {
-      if (gradeNum <= 5) return "1-5"; if (gradeNum <= 7) return "6-7"; if (gradeNum <= 11) return "8-11"; return "12-13";
+      const n=cleanGradeNum(gradeNum); return gradeSettings.find(g=>Number(g.grade)===n)?.group || DEFAULT_GRADES.find(g=>g.grade===n)?.group || 'General';
     }
 
 
@@ -9533,35 +9533,18 @@ window.removeTimetableSlot = removeTimetableSlot;
     }
 
     function renderGradeToggles() {
-      const g1 = document.getElementById("gradesGroup1_5");
-      const g2 = document.getElementById("gradesGroup6_7");
-      const g3 = document.getElementById("gradesGroup8_11");
-      const g4 = document.getElementById("gradesGroup12_13");
-      if (!g1 || !g2 || !g3 || !g4) return;
-
-      g1.innerHTML = ""; g2.innerHTML = ""; g3.innerHTML = ""; g4.innerHTML = "";
-
-      gradeSettings.forEach(g => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.onclick = () => toggleGradeStatus(g.grade);
-        btn.className = `px-2.5 py-1 rounded-lg text-xs font-bold border transition ${g.enabled ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm' : 'bg-white text-slate-400 border-slate-300'}`;
-        btn.innerHTML = `G${g.grade} ${g.enabled ? '✓' : '✕'}`;
-
-        if (g.group === "1-5") g1.appendChild(btn);
-        else if (g.group === "6-7") g2.appendChild(btn);
-        else if (g.group === "8-11") g3.appendChild(btn);
-        else if (g.group === "12-13") g4.appendChild(btn);
-      });
-
-      const classGradeSel = document.getElementById("newClassGradeSelect");
-      if (classGradeSel) {
-        classGradeSel.innerHTML = "";
-        gradeSettings.filter(g => g.enabled).forEach(g => {
-          classGradeSel.innerHTML += `<option value="${g.grade}">Grade ${g.grade} (${g.group})</option>`;
-        });
+      const root=document.getElementById('dynamicGradeGroups'); if(!root)return;
+      root.replaceChildren();
+      for(const group of currentGradeGroups()) {
+        const box=document.createElement('div'); box.className='p-3 rounded-xl border bg-slate-50';
+        const title=document.createElement('h3'); title.className='font-bold text-xs text-indigo-700 mb-2'; title.textContent='Grades '+group.label; box.append(title);
+        const wrap=document.createElement('div'); wrap.className='flex flex-wrap gap-1.5'; box.append(wrap);
+        for(const g of gradeSettings.filter(x=>getSectionOfGrade(x.grade)===group.label)) {
+          const b=document.createElement('button'); b.type='button'; b.onclick=()=>toggleGradeStatus(g.grade); b.className='px-2.5 py-1 rounded-lg text-xs font-bold border '+(g.enabled?'bg-indigo-600 text-white':'bg-white text-slate-400'); b.textContent='G'+g.grade+(g.enabled?' ✓':' ✕'); wrap.append(b);
+        } root.append(box);
       }
-      populateClassTeacherSelect();
+      const sel=document.getElementById('newClassGradeSelect'); if(sel){const old=sel.value; sel.replaceChildren(...gradeSettings.filter(g=>g.enabled).map(g=>new Option('Grade '+g.grade+' ('+getSectionOfGrade(g.grade)+')',g.grade))); if([...sel.options].some(o=>o.value===old))sel.value=old;}
+      renderDynamicTeacherSections(); populateClassTeacherSelect();
     }
 
     function toggleGradeStatus(gradeNum) {
@@ -10380,8 +10363,8 @@ function saveAllSchoolNumbersBulk() {
    // 1. Template එක බාගත කිරීම
     function downloadTeacherCSVTemplate() {
       const headers = "SchoolNo,Name,Phone,Subject,Sections,AllowOver35,IsExempt";
-      const sampleRow1 = "=\"01\",කමල් පෙරේරා,=\"0712345671\",ICT,=\"8-11\",No,No";
-      const sampleRow2 = "=\"02\",සුනිල් ශාන්ත,=\"0712345672\",Music,=\"6-7, 8-11\",No,No";
+      const sampleRow1 = `01,කමල් පෙරේරා,0712345671,ICT,"${currentGradeGroups()[0]?.label || "All"}",No,No`;
+      const sampleRow2 = `02,සුනිල් ශාන්ත,0712345672,Music,"${currentGradeGroups().slice(0,2).map(g=>g.label).join(", ") || "All"}",No,No`;
       const sampleRow3 = "=\"03\",මාලිනී ෆොන්සේකා,=\"0712345673\",Science,All,Yes,No";
 
       const csvContent = "\uFEFF" + [headers, sampleRow1, sampleRow2, sampleRow3].join("\n");
@@ -10436,6 +10419,7 @@ function saveAllSchoolNumbersBulk() {
       let s = raw.trim().replace(/^[="'\s]+|[="'\s]+$/g, '').trim();
 
       if (/^all$/i.test(s) || s === "සියල්ල") return "All";
+      if(currentGradeGroups().some(g=>g.label===s)) return s;
       if (/^(grade|sec|section)?\s*1[-_ ]5$/i.test(s) || s === "1 to 5") return "1-5";
       if (/^(grade|sec|section)?\s*6[-_ ]7$/i.test(s) || s === "6 to 7") return "6-7";
       if (/^(grade|sec|section)?\s*8[-_ ]11$/i.test(s) || s === "8 to 11") return "8-11";
@@ -10560,11 +10544,11 @@ function saveAllSchoolNumbersBulk() {
               const rawParts = sectionsRaw.split(/[,;|]/).map(s => s.trim()).filter(Boolean);
               for (let part of rawParts) {
                 const cleanSec = sanitizeExcelSection(part);
-                if (cleanSec && !sections.includes(cleanSec)) {
+                if (cleanSec && currentGradeGroups().some(g=>g.label===cleanSec) && !sections.includes(cleanSec)) {
                   sections.push(cleanSec);
                 }
               }
-              if (sections.length === 0) sections = ["All"];
+              if (rawParts.some(part=>!currentGradeGroups().some(g=>g.label===sanitizeExcelSection(part))) || sections.length===0) { errorReport.push(`Row ${rowNumber}: Invalid grade group. Use current group labels.`); continue; }
             }
 
             const allowOver35 = ["yes", "true", "1", "ඔව්"].includes(allowOver35Raw.toLowerCase());
@@ -10691,35 +10675,7 @@ function saveAllSchoolNumbersBulk() {
     }
 
     // 2. විෂයක් අදාළ අංශයට අයත් දැයි තහවුරු කිරීමේ Helper ශ්‍රිතය
-    function isSubjectInSpecificSection(cs, selectedSections) {
-      if (!cs) return false;
-      if (selectedSections.includes("All")) return true;
-
-      // පද්ධතියේ gradeSettings මඟින් අංශය හඳුනාගැනීම
-      let secName = null;
-      if (typeof gradeSettings !== "undefined" && Array.isArray(gradeSettings)) {
-        const gSetting = gradeSettings.find(g => Number(g.grade) === Number(cs.grade));
-        if (gSetting && gSetting.section) secName = gSetting.section;
-      }
-      if (!secName && typeof getSectionOfGrade === "function") {
-        secName = getSectionOfGrade(cs.grade);
-      }
-
-      // අංශ නම සෘජුව ගැලපේ නම් (උදා: "8-11" === "8-11")
-      if (secName && selectedSections.includes(secName)) {
-        return true;
-      }
-
-      // Fallback: ශ්‍රේණි අංක පරාස අනුව පරීක්ෂා කිරීම
-      const g = Number(cs.grade);
-      return selectedSections.some(sec => {
-        if (sec === "1-5" && g >= 1 && g <= 5) return true;
-        if (sec === "6-7" && g >= 6 && g <= 7) return true;
-        if (sec === "8-11" && g >= 8 && g <= 11) return true;
-        if (sec === "12-13" && g >= 12 && g <= 13) return true;
-        return false;
-      });
-    }
+    function isSubjectInSpecificSection(cs, selectedSections) { return !!cs && (selectedSections.includes('All') || selectedSections.includes(getSectionOfGrade(cs.grade))); }
 
     // 3. තෝරාගත් අංශයට පමණක් අදාළ විෂයන් Dropdown එකට පිරවීම
     function populateTeacherSubjectDropdown() {
@@ -13008,7 +12964,7 @@ function handleDeleteCurriculum(id) {
 
       refreshAllUI();
 
-      const defaultChk = document.querySelector(".tch-sec-chk[value='8-11']");
+      const defaultChk = document.querySelector(".tch-sec-chk-all");
       if (defaultChk) defaultChk.checked = true;
       onTeacherSectionCheckboxesChange();
 
@@ -14558,15 +14514,7 @@ window.dailyReliefAssignments = window.dailyReliefAssignments || [];
 window.unassignedReliefSessions = window.unassignedReliefSessions || [];
 
 // පාසලේ අංශ අනුපිළිවෙළ
-const SECTION_ORDER = ["6-7", "8-11", "12-13"];
-
-function getSectionForGrade(grade) {
-  const g = parseInt(grade, 10);
-  if (g === 6 || g === 7) return "6-7";
-  if (g >= 8 && g <= 11) return "8-11";
-  if (g === 12 || g === 13) return "12-13";
-  return "8-11";
-}
+function getSectionForGrade(grade) { return getSectionOfGrade(grade); }
 
 // 2. සැබෑ පද්ධති දිනය සහ Timetable Day Index ලබාගැනීම
 function getSystemDateContext() {
@@ -14591,6 +14539,7 @@ function getSystemDateContext() {
 // -------------------------------------------------------------------------
 function calculateHierarchicalReliefScore(teacher, targetGrade, targetSubject, totalPeriodsToday) {
   const targetSection = getSectionForGrade(targetGrade);
+  const SECTION_ORDER = currentGradeGroups().map(g=>g.label);
   const targetSecIndex = SECTION_ORDER.indexOf(targetSection);
 
   const teacherSections = Array.isArray(teacher.sections) 
@@ -14613,8 +14562,8 @@ function calculateHierarchicalReliefScore(teacher, targetGrade, targetSubject, t
     });
   }
 
-  const isInTargetSection = teacherSections.includes(targetSection);
-  const isExclusiveToTargetSection = isInTargetSection && teacherSections.length === 1;
+  const isInTargetSection = teacherSections.includes(targetSection) || teacherSections.includes("All");
+  const isExclusiveToTargetSection = isInTargetSection && teacherSections.length === 1 && !teacherSections.includes("All");
 
   let baseTierScore = 0;
 
@@ -16798,3 +16747,41 @@ document.addEventListener("DOMContentLoaded", () => {
   const savedRole = sessionStorage.getItem("activeSystemRole");
   if (savedRole) applyRolePermissions(savedRole);
 });
+// Dynamic grade grouping: reuse persisted grades[].group and teachers[].sections.
+function gradeGroupLabel(grades) {
+  const a=[...new Set(grades.map(Number))].sort((a,b)=>a-b);
+  return a.length>1 && a.every((n,i)=>n===a[0]+i)?a[0]+'-'+a.at(-1):a.join('+');
+}
+function currentGradeGroups(){
+  const map=new Map(); for(const g of [...gradeSettings].sort((a,b)=>Number(a.grade)-Number(b.grade))){const label=getSectionOfGrade(g.grade); if(!map.has(label))map.set(label,[]);map.get(label).push(Number(g.grade));} return [...map].map(([label,grades])=>({label,grades}));
+}
+function renderDynamicTeacherSections(){
+  const root=document.getElementById('dynamicTeacherSections'); if(!root)return;
+  const old=getSelectedTeacherSections(); const groups=currentGradeGroups();
+  root.replaceChildren(); for(const name of [...groups.map(g=>g.label),'All']){
+    const label=document.createElement('label');label.className='flex items-center gap-2 text-xs font-bold';const chk=document.createElement('input');chk.type='checkbox';chk.value=name;chk.className=name==='All'?'tch-sec-chk-all':'tch-sec-chk';chk.checked=old.includes(name);chk.onchange=()=>name==='All'?toggleAllSectionsCheckbox(chk):onTeacherSectionCheckboxesChange(chk);label.append(chk,document.createTextNode(name==='All'?'සියලුම අංශ (All)':name));root.append(label);
+  }
+}
+let gradeGroupDraft=[], gradeGroupOriginal='';
+function openGradeGroupEditor(){
+  if(sessionStorage.getItem('activeSystemRole')!=='ADMIN'){alert('Admin only');return;}
+  gradeGroupDraft=currentGradeGroups().map(g=>g.grades.slice());gradeGroupOriginal=JSON.stringify(currentGradeGroups());
+  const root=document.getElementById('gradeGroupPicker');root.replaceChildren();for(const g of [...gradeSettings].sort((a,b)=>a.grade-b.grade)){const l=document.createElement('label');l.className='flex items-center gap-1 text-sm';const c=document.createElement('input');c.type='checkbox';c.value=g.grade;l.append(c,document.createTextNode('G'+g.grade));root.append(l);}renderGradeGroupDraft();document.getElementById('gradeGroupEditor').classList.remove('hidden');
+}
+function stageGradeGroup(){const chosen=[...document.querySelectorAll('#gradeGroupPicker input:checked')].map(c=>Number(c.value));if(!chosen.length){alert('Select grades first');return;}gradeGroupDraft=gradeGroupDraft.map(g=>g.filter(n=>!chosen.includes(n))).filter(g=>g.length);gradeGroupDraft.push(chosen);document.querySelectorAll('#gradeGroupPicker input').forEach(c=>c.checked=false);renderGradeGroupDraft();}
+function gradeGroupMigration(oldGroups,newGroups,sections){
+  if(sections.includes('All'))return ['All'];const covered=new Set(oldGroups.filter(g=>sections.includes(g.label)).flatMap(g=>g.grades));
+  if(sections.some(s=>!oldGroups.some(g=>g.label===s)))throw Error('Unknown existing teacher section: '+sections.join(', '));
+  return newGroups.filter(g=>g.grades.some(n=>covered.has(n))).map(g=>g.label);
+}
+function draftGradeGroups(){return gradeGroupDraft.map(grades=>({grades:[...grades].sort((a,b)=>a-b),label:gradeGroupLabel(grades)})).sort((a,b)=>a.grades[0]-b.grades[0]);}
+function renderGradeGroupDraft(){const root=document.getElementById('gradeGroupPreview');root.replaceChildren();for(const g of draftGradeGroups()){const el=document.createElement('div');el.className='border rounded-lg p-2 text-sm font-bold';el.textContent='Group '+g.label+' : '+g.grades.map(n=>'G'+n).join(', ');root.append(el);}document.getElementById('gradeGroupImpact').textContent='Existing teachers will be mapped to every new group overlapping their old groups. Merging may expand their section eligibility; review teachers after saving.';}
+async function saveGradeGroups(){
+  if(sessionStorage.getItem('activeSystemRole')!=='ADMIN')return;
+  if(JSON.stringify(currentGradeGroups())!==gradeGroupOriginal){alert('Groups changed elsewhere. Reopen editor.');return;}
+  const old=currentGradeGroups(), next=draftGradeGroups();let plans;
+  try{plans=teachers.map(t=>({t,sections:gradeGroupMigration(old,next,t.sections||['All'])}));}catch(e){alert(e.message);return;}
+  if(!confirm('Save new groups? Existing teachers will be mapped to overlapping groups. Review teacher sections afterwards.'))return;
+  const btn=document.getElementById('saveGradeGroupBtn');btn.disabled=true;
+  try{for(const g of gradeSettings){g.group=next.find(x=>x.grades.includes(Number(g.grade))).label; if('section' in g)g.section=g.group;}for(const x of plans)x.t.sections=x.sections;window.teachers=teachers;await saveAllToStorage(true);if(teachers.length)syncTeachersToRelief();cancelTeacherEdit();renderDynamicTeacherSections();document.querySelectorAll('.tch-sec-chk').forEach(c=>c.checked=false);document.querySelector('.tch-sec-chk-all').checked=true;refreshAllUI();document.getElementById('gradeGroupEditor').classList.add('hidden');}catch(e){alert('Save failed or not confirmed: '+e.message+' . Local changes may remain; check backup and cloud connection.');}finally{btn.disabled=false;}
+}

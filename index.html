@@ -1097,12 +1097,8 @@
     <div id="gradeSettingsTab" class="hidden space-y-6">
       <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
         <h2 class="text-lg font-bold text-slate-800 mb-1">ශ්‍රේණි On/Off, පන්ති සහ පන්තිභාර ගුරුවරුන් පත් කිරීම</h2>
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6">
-          <div class="p-3 rounded-xl border bg-slate-50"><h3 class="font-bold text-xs text-indigo-700 mb-2">ප්‍රාථමික (1-5)</h3><div id="gradesGroup1_5" class="flex flex-wrap gap-1.5"></div></div>
-          <div class="p-3 rounded-xl border bg-slate-50"><h3 class="font-bold text-xs text-indigo-700 mb-2">කනිෂ්ඨ (6-7)</h3><div id="gradesGroup6_7" class="flex flex-wrap gap-1.5"></div></div>
-          <div class="p-3 rounded-xl border bg-slate-50"><h3 class="font-bold text-xs text-indigo-700 mb-2">ද්විතීයික (8-11)</h3><div id="gradesGroup8_11" class="flex flex-wrap gap-1.5"></div></div>
-          <div class="p-3 rounded-xl border bg-slate-50"><h3 class="font-bold text-xs text-indigo-700 mb-2">උසස් පෙළ (12-13)</h3><div id="gradesGroup12_13" class="flex flex-wrap gap-1.5"></div></div>
-        </div>
+        <div class="flex justify-end mb-3"><button type="button" onclick="openGradeGroupEditor()" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">+ ශ්‍රේණි කාණ්ඩ සකසන්න (Manage Groups)</button></div>
+        <div id="dynamicGradeGroups" class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6"></div>
         <div class="pt-4 border-t border-slate-200">
           <h3 class="text-sm font-bold text-slate-700 mb-3" id="classFormHeading">නව පන්තියක් ඇතුළත් කිරීම</h3>
 
@@ -1224,23 +1220,8 @@
           </div>
           <div>
             <label class="text-xs font-bold text-slate-700 block mb-1.5">ගුරුවරයාට අදාළ අංශ තෝරන්න (Checkboxes):</label>
-            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-2.5 bg-white border border-slate-200 rounded-lg">
-              <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
-                <input type="checkbox" value="1-5" onchange="onTeacherSectionCheckboxesChange()" class="tch-sec-chk w-4 h-4 text-indigo-600 rounded"><span>1 - 5 (ප්‍රාථමික)</span>
-              </label>
-              <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
-                <input type="checkbox" value="6-7" onchange="onTeacherSectionCheckboxesChange()" class="tch-sec-chk w-4 h-4 text-indigo-600 rounded"><span>6 - 7 (කනිෂ්ඨ)</span>
-              </label>
-              <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
-                <input type="checkbox" value="8-11" onchange="onTeacherSectionCheckboxesChange()" class="tch-sec-chk w-4 h-4 text-indigo-600 rounded"><span>8 - 11 (ද්විතීයික)</span>
-              </label>
-              <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
-                <input type="checkbox" value="12-13" onchange="onTeacherSectionCheckboxesChange()" class="tch-sec-chk w-4 h-4 text-indigo-600 rounded"><span>12 - 13 (උසස් පෙළ)</span>
-              </label>
-              <label class="flex items-center gap-1.5 text-xs font-bold text-purple-700 cursor-pointer">
-                <input type="checkbox" value="All" onchange="toggleAllSectionsCheckbox(this)" class="tch-sec-chk-all w-4 h-4 text-purple-600 rounded"><span>සියලුම අංශ (All)</span>
-              </label>
-            </div>
+            <div class="flex justify-end mb-2"><button type="button" onclick="openGradeGroupEditor()" class="text-xs font-bold text-indigo-700 border border-indigo-200 rounded-lg px-3 py-2">+ Manage Grade Groups</button></div>
+            <div id="dynamicTeacherSections" class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-2.5 bg-white border border-slate-200 rounded-lg"></div>
           </div>
           <div class="flex justify-end gap-2">
             <button type="submit" id="teacherSubmitBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 px-6 rounded-lg shadow transition">
@@ -2542,10 +2523,16 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=unified-core-7"></script>
+  <script src="timetable_parallel_medium.js?v=dynamic-grade-groups-1"></script>
 
   
  
  
+<div id="gradeGroupEditor" class="hidden fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4 no-print">
+<div class="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[90vh] overflow-auto space-y-4">
+<h2 class="font-bold text-lg">ශ්‍රේණි කාණ්ඩ කළමනාකරණය</h2><p class="text-xs text-slate-600">ශ්‍රේණි තෝරා නව කාණ්ඩයක් සාදන්න. එක් ශ්‍රේණියක් එක් කාණ්ඩයකට පමණක් අයත් වේ. Save කිරීමට පෙර වෙනස්කම් පරීක්ෂා කරන්න.</p>
+<div id="gradeGroupPicker" class="flex flex-wrap gap-3"></div><button type="button" onclick="stageGradeGroup()" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-bold">+ Create Group</button>
+<div id="gradeGroupPreview" class="space-y-2"></div><p id="gradeGroupImpact" class="text-xs text-amber-800"></p>
+<div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('gradeGroupEditor').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Cancel</button><button id="saveGradeGroupBtn" type="button" onclick="saveGradeGroups()" class="bg-emerald-600 text-white rounded-lg px-3 py-2 text-xs font-bold">Save Groups</button></div></div></div>
 </body>
 </html>
