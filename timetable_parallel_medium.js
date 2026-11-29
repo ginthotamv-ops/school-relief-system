@@ -7,24 +7,24 @@ function coreBuildRow(row,cls,cs) {
   if(rule?.mode==='PARALLEL_MEDIUM') return; // preserve existing parallel medium editor
   const first=row.querySelector('.sub-teacher-assign-select');
   if(!first)return;
-  const n=coreCount(cs), ids=advCanonical(rule?.enabled?advRuleIds(rule):[first.value]);
-  const wrap=first.parentElement; wrap.classList.add('space-y-1');
-  row.classList.add('flex-wrap');
+  const n=coreCount(cs), ids=advCanonical(rule?.enabled?(rule.coreTeacherIds || advRuleIds(rule)):[first.value]);
+  const wrap=first.parentElement; wrap.classList.add('space-y-1'); wrap.classList.remove('min-w-[200px]'); wrap.classList.add('min-w-[150px]');
+  row.classList.add('flex-wrap','sm:flex-nowrap','items-start'); row.classList.remove('items-center','gap-3','p-2.5'); row.classList.add('gap-2','p-2');
   const selects=[first];
   for(let i=1;i<n;i++) {const s=first.cloneNode(true);s.removeAttribute('onchange');s.classList.remove('sub-teacher-assign-select');s.classList.add('core-extra-select');wrap.appendChild(s);selects.push(s);}
-  const details=document.createElement('details'); details.className='w-full bg-slate-50 rounded-lg p-2 text-xs';
-  details.innerHTML='<summary class="cursor-pointer font-bold text-indigo-700">Advanced · Teaching days</summary>';
-  const panel=document.createElement('div');panel.className='space-y-2 mt-2';details.appendChild(panel);
+  const details=document.createElement('details'); details.className='core-days-details shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px]';
+  details.innerHTML='<summary class="cursor-pointer font-bold text-indigo-700">Adv.</summary>';
+  const panel=document.createElement('div');panel.className='space-y-1 mt-1';details.appendChild(panel);
   selects.forEach((s,i)=>{
-    s.value=ids[i]||'NONE';s.setAttribute('aria-label','Teacher '+(i+1));
-    const line=document.createElement('div');line.className='flex flex-wrap items-center gap-2';
-    const label=document.createElement('span');label.className='font-bold w-24';label.textContent='Teacher '+(i+1);line.appendChild(label);
+    s.value=ids[i]||'NONE';s.setAttribute('aria-label','Teacher '+(i+1)); s.onchange=()=>coreSyncGroup(row); 
+    const line=document.createElement('div');line.className='flex flex-wrap items-center gap-1 border-t border-indigo-100 pt-1';
+    const label=document.createElement('span');label.className='font-bold';label.textContent='T'+(i+1);line.appendChild(label);
     const days=DAYS.map((day,d)=>{const l=document.createElement('label');l.className='flex items-center gap-1';const c=document.createElement('input');c.type='checkbox';c.className='core-day';c.dataset.day=d;c.checked=rule?.mode==='DAY_BASED'&&ids[i]?advIds(rule.dayTeachers?.[d]).some(id=>advKey(id)===advKey(ids[i])):true;l.append(c,document.createTextNode(day.slice(0,3)));return {l,c};});
-    const all=document.createElement('button');all.type='button';all.className='text-indigo-700 font-bold';all.textContent='All days';all.onclick=()=>days.forEach(x=>x.c.checked=true);line.appendChild(all);days.forEach(x=>line.appendChild(x.l));panel.appendChild(line);
+    const all=document.createElement('button');all.type='button';all.className='text-indigo-700 font-bold';all.textContent='All';all.onclick=()=>{days.forEach(x=>x.c.checked=true);coreSyncGroup(row);}; days.forEach(x=>x.c.onchange=()=>coreSyncGroup(row));line.appendChild(all);days.forEach(x=>line.appendChild(x.l));panel.appendChild(line);
   });
   row.dataset.coreManaged='1';
   const old=row.querySelector('button'); if(old)old.remove();
-  row.appendChild(details);
+  details.querySelector('summary').title='Advanced teaching days'; row.appendChild(details);
 }
 function corePrepareAssignments(cs,rows) {
   const plans=[];const key=cleanSubjectKey(cs.subject);
@@ -42,14 +42,22 @@ function corePrepareAssignments(cs,rows) {
       const lines=row.querySelectorAll('details > div > div');
       selections.forEach((s,i)=>{const days=[...lines[i].querySelectorAll('.core-day:checked')];if(!days.length)throw Error(cls.name+': select at least one day for each teacher.');days.forEach(c=>dayTeachers[c.dataset.day].push(s.value));});
       const all=Object.values(dayTeachers).every(a=>a.length===ids.length);
-      if(group!=='none'&&(!all||ids.length>1))throw Error(cls.name+': Core / selected days require a standalone class (no cluster group).');
-      if(!all)rule={enabled:true,mode:'DAY_BASED',dayTeachers,coreManaged:true};
-      else if(ids.length>1)rule={enabled:true,mode:'CO_TEACHING',teacherIds:ids,coreManaged:true};
+      
+      if(!all)rule={enabled:true,mode:'DAY_BASED',dayTeachers,coreTeacherIds:ids,coreManaged:true};
+      else if(ids.length>1)rule={enabled:true,mode:'CO_TEACHING',teacherIds:ids,coreTeacherIds:ids,coreManaged:true};
     }
     const old=advRule(cls,cs.subject);
     const slots=(masterSchedule||[]).filter(s=>advClass(s.classId)===cls&&cleanSubjectKey(s.subject)===key);
     if(slots.some(s=>{const wanted=excluded?[]:rule?.mode==='DAY_BASED'?dayTeachers[normalizeDayNumber(s.day)]:ids;return advSlotIds(s).map(advKey).sort().join('|')!==wanted.map(advKey).sort().join('|');}))throw Error(cls.name+': remove existing subject periods before changing teachers/days.');
     plans.push({cls,rule,first,excluded});
+  }
+  const groupSignatures=new Map();
+  for(const row of rows){
+    const group=row.querySelector('.sub-cluster-group-select')?.value;
+    if(!group||group==='none'||row.querySelector('.sub-exclude-class-chk')?.checked)continue;
+    const signature=JSON.stringify([coreRowSelects(row).map(x=>x.value),[...row.querySelectorAll('.core-day')].map(x=>x.checked)]);
+    if(groupSignatures.has(group)&&groupSignatures.get(group)!==signature)throw Error('Group teachers/days differ. Re-select the group to sync all teachers.');
+    groupSignatures.set(group,signature);
   }
   for(const x of plans){x.cls.advancedTeacherRules ||= {};if(x.rule)x.cls.advancedTeacherRules[key]=x.rule;else delete x.cls.advancedTeacherRules[key];if(!advIds(x.first.value).length)x.first.value='NONE';}
 }
@@ -6762,7 +6770,7 @@ function openSubjectTeachersModal(arg1, arg2) {
 
     const isNoneSelected = (!currentTeacherId || currentTeacherId === "NONE" || currentTeacherId === "") ? "selected" : "";
 
-    let optionsHtml = `<option value="NONE" ${isNoneSelected}>-- ගුරුවරයෙකු තෝරා නැත (Unassigned) --</option>`;
+    let optionsHtml = `<option value="NONE" ${isNoneSelected}>— Select teacher —</option>`;
    
     if (primaryTeachers.length > 0) {
       optionsHtml += `<optgroup label="⭐ ${cs.subject} ප්‍රධාන විෂය වන ගුරුවරුන්" style="font-weight: 800;">`;
@@ -6783,13 +6791,13 @@ function openSubjectTeachersModal(arg1, arg2) {
     const row = document.createElement("div");
     row.className = "sub-teacher-row p-2.5 flex items-center justify-between gap-3 hover:bg-white rounded-xl transition border-b border-slate-100 last:border-b-0";
     row.innerHTML = `
-      <div class="w-28 shrink-0">
+      <div class="w-16 shrink-0">
         <span class="font-extrabold text-xs text-slate-800 block">${cls.name}</span>
         <span class="text-[10px] text-slate-400 font-semibold">${section} අංශය</span>
       </div>
 
       <!-- Group Select Dropdown -->
-      <div class="w-24 shrink-0">
+      <div class="w-20 shrink-0">
         <select data-class-identifier="${classIdentifier}" data-class-id="${classIdentifier}" onchange="onClusterGroupChange('${grade}', '${targetSubNorm}', this)" class="sub-cluster-group-select w-full py-1.5 px-2 border border-slate-300 rounded-lg text-[11px] font-bold bg-slate-50 text-slate-700 outline-none focus:border-indigo-600 ${isExcluded ? 'opacity-40 cursor-not-allowed pointer-events-none' : ''}">
           <option value="none" ${currentGroup === 'none' ? 'selected' : ''}>— නැත —</option>
           <option value="group_1" ${currentGroup === 'group_1' ? 'selected' : ''} class="text-indigo-700 font-bold">Grp 1</option>
@@ -6869,47 +6877,29 @@ window.onSubjectTeacherExcludeToggle = onSubjectTeacherExcludeToggle;
     
 
     // 2. එකම කණ්ඩායම තෝරාගත් පන්ති අතර ගුරුවරයා ස්වයංක්‍රීයව Sync වීම
-function syncClusterTeachers(subKey, changedSelect) {
-      const parentRow = changedSelect.closest("#subModalClassList > div");
-      if (!parentRow) return;
-      const groupSelect = parentRow.querySelector(".sub-cluster-group-select");
-      const selectedGroup = groupSelect ? groupSelect.value : "none";
-      const teacherId = changedSelect.value;
-
-      if (selectedGroup !== "none") {
-        document.querySelectorAll("#subModalClassList > div").forEach(pRow => {
-          const gSel = pRow.querySelector(".sub-cluster-group-select");
-          if (gSel && gSel.value === selectedGroup) {
-            const tSel = pRow.querySelector(".sub-teacher-assign-select");
-            if (tSel) tSel.value = teacherId;
-          }
-        });
-      }
-    }
-    
-
-function onClusterGroupChange(grade, subKey, changedGroupSelect) {
-      const selectedGroup = changedGroupSelect.value;
-      if (selectedGroup === "none") return;
-
-      // මෙම Group එක දැනටමත් තෝරා ඇති වෙනත් පන්තියක ගුරුවරයෙකු සිටී නම් එම ගුරුවරයා මෙයට ලබාගැනීම
-      let existingTeacherId = "";
-      document.querySelectorAll("#subModalClassList > div").forEach(pRow => {
-        const gSel = pRow.querySelector(".sub-cluster-group-select");
-        if (gSel && gSel !== changedGroupSelect && gSel.value === selectedGroup) {
-          const tSel = pRow.querySelector(".sub-teacher-assign-select");
-          if (tSel && tSel.value) existingTeacherId = tSel.value;
-        }
-      });
-
-      if (existingTeacherId) {
-        const parentRow = changedGroupSelect.closest("#subModalClassList > div");
-        if (parentRow) {
-          const tSel = parentRow.querySelector(".sub-teacher-assign-select");
-          if (tSel) tSel.value = existingTeacherId;
-        }
-      }
-    }
+function coreRowSelects(row) { return [...row.querySelectorAll('.sub-teacher-assign-select, .core-extra-select')]; }
+function coreCopyRow(source,target) {
+  const values=coreRowSelects(source).map(s=>s.value);
+  coreRowSelects(target).forEach((s,i)=>{s.value=values[i]||'NONE';});
+  const days=[...source.querySelectorAll('.core-day')];
+  target.querySelectorAll('.core-day').forEach((c,i)=>{if(days[i])c.checked=days[i].checked;});
+}
+function coreSyncGroup(row) {
+  const group=row?.querySelector('.sub-cluster-group-select')?.value;
+  if(!group||group==='none'||row.querySelector('.sub-exclude-class-chk')?.checked)return;
+  document.querySelectorAll('#subModalClassList > div').forEach(other=>{
+    if(other!==row&&other.querySelector('.sub-cluster-group-select')?.value===group&&!other.querySelector('.sub-exclude-class-chk')?.checked)coreCopyRow(row,other);
+  });
+}
+function syncClusterTeachers(subKey,changedSelect) { coreSyncGroup(changedSelect.closest('.sub-teacher-row')); }
+function onClusterGroupChange(grade,subKey,changedGroupSelect) {
+  const row=changedGroupSelect.closest('.sub-teacher-row');
+  const group=changedGroupSelect.value;
+  if(!row||group==='none')return;
+  const peers=[...document.querySelectorAll('#subModalClassList > div')].filter(other=>other!==row&&other.querySelector('.sub-cluster-group-select')?.value===group&&!other.querySelector('.sub-exclude-class-chk')?.checked);
+  const source=peers.find(other=>coreRowSelects(other).some(s=>advIds(s.value).length));
+  if(source)coreCopyRow(source,row);else coreSyncGroup(row);
+}
 
     window.syncClusterTeachers = syncClusterTeachers;
     window.onClusterGroupChange = onClusterGroupChange;
@@ -6932,7 +6922,7 @@ function onClusterGroupChange(grade, subKey, changedGroupSelect) {
             const rule=advRule(cls,subKey);
             if(rule?.enabled){
               const cs=(curriculumSubjects||[]).find(c=>cleanGradeNum(c.grade)===grade&&cleanSubjectKey(c.subject)===subKey);
-              if(['CO_TEACHING','PARALLEL_MEDIUM'].includes(rule.mode) && advRuleIds(rule).some(id=>advKey(id)===targetTId)) standaloneCount+=Number(cs?.maxWeekly)||0;
+              if(['CO_TEACHING','PARALLEL_MEDIUM'].includes(rule.mode) && advRuleIds(rule).some(id=>advKey(id)===targetTId)) {const group=cls.combinedSubjectGroups?.[subKey];const periods=Number(cs?.maxWeekly)||0;if(group&&group!=='none')uniqueCombinedGroups.add(`${grade}___${subKey}___${group}___${periods}`);else standaloneCount+=periods;}
               else if(rule.mode==='DAY_BASED') standaloneCount+=new Set((masterSchedule||[]).filter(s=>advClass(s.classId)===cls&&cleanSubjectKey(s.subject)===subKey&&advHasTeacher(s,targetTId)).map(s=>`${normalizeDayNumber(s.day)}-${s.period}`)).size;
               return;
             }
@@ -11578,6 +11568,7 @@ function saveSubjectTeachersAssignmentV2() {
     return;
   }
 
+  try { corePrepareAssignments(cs,rows); } catch(e) { alert(e.message); return; }
   const groupedMap = {};
   const standaloneList = [];
   const excludedList = [];
@@ -11601,7 +11592,7 @@ function saveSubjectTeachersAssignmentV2() {
     }
 
     const groupVal = (groupSel.value || "none").trim();
-    const teacherId = (teacherSel.value || "").trim() || null;
+    const teacherId = advIds(teacherSel.value)[0] || null;
     const isExcluded = excludeChk ? Boolean(excludeChk.checked) : false;
 
     const cls = (schoolClasses || []).find(c => 
@@ -13653,6 +13644,7 @@ function saveAllToStorage() {
     subject: cs.subject,
     maxWeekly: cs.maxWeekly,
     periodType: cs.periodType || "SINGLE",
+    teacherMode: ["CORE2", "CORE3"].includes(cs.teacherMode) ? cs.teacherMode : "SINGLE",
     // 🔴 1. අත්‍යවශ්‍යයි: අදාළ පන්ති ලැයිස්තුව Firebase වෙත සුරැකීම
     applicableClassIds: Array.isArray(cs.applicableClassIds) ? cs.applicableClassIds : [],
     teacherIds: typeof getNormalizedTeacherIds === "function" ? getNormalizedTeacherIds(cs.teacherIds) : (cs.teacherIds || [])
