@@ -1011,9 +1011,15 @@
             <h2 class="text-lg font-bold text-slate-800 mb-1">ශ්‍රේණි සඳහා විෂයන් සහ සතිපතා උපරිම කාලච්ඡේද සීමා</h2>
             <p class="text-xs text-slate-500">එකම ශ්‍රේණියට එකම විෂය නැවත ඇතුළත් කළ නොහැක.</p>
           </div>
+          <div class="flex flex-wrap gap-2 items-center">
           <select id="curriculumFilterGradeSelect" onchange="renderCurriculumTable()" class="p-2 border rounded-xl font-bold text-xs bg-slate-50 outline-none">
             <option value="All">සියලුම ශ්‍රේණි (All)</option>
           </select>
+          <select id="curriculumFilterSubject" data-all="All subjects" aria-label="Subject filter" onchange="renderCurriculumTable()" class="p-2 border rounded-xl text-xs bg-slate-50"><option value="">All subjects</option></select>
+          <select id="curriculumFilterTeacher" data-all="All teachers" aria-label="Teacher filter" onchange="renderCurriculumTable()" class="p-2 border rounded-xl text-xs bg-slate-50"><option value="">All teachers</option></select>
+          <select id="curriculumTeacherFilterMode" aria-label="Teacher filter mode" onchange="renderCurriculumTable()" class="p-2 border rounded-xl text-xs bg-slate-50"><option value="assigned">Assigned subjects</option><option value="specialty">Teaching subjects</option></select>
+          <button type="button" class="text-xs font-bold text-indigo-700" onclick="document.getElementById('curriculumFilterGradeSelect').value='All';document.getElementById('curriculumFilterSubject').value='';document.getElementById('curriculumFilterTeacher').value='';document.getElementById('curriculumTeacherFilterMode').value='assigned';renderCurriculumTable()">Reset filters</button>
+          </div>
         </div>
         
 <button type="button" onclick="openClearAllocationsModal()" class="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer">
@@ -1073,7 +1079,7 @@
                 <th class="p-2.5 w-28">සතියට වාර</th>
                 <!-- 🔴 මෙම තීරුව අලුතින් එක් කරන්න -->
                 <th class="p-2.5 text-center">වර්ගය</th>
-                <th class="p-2.5 text-center">ගුරු වර්ගය</th><th class="p-2.5 text-left">ගුරුවරයෙකු නොමැති පන්ති</th>
+                <th class="p-2.5 text-center">ගුරු වර්ගය <span title="1 icon = Single; 2 = Core-2; 3 = Core-3">ⓘ</span></th><th class="p-2.5 text-left">ගුරුවරයෙකු නොමැති පන්ති</th>
                 <th class="p-2.5 text-center w-48">ක්‍රියාකාරකම්</th>
               </tr>
             </thead>
@@ -2536,7 +2542,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=unified-core-6"></script>
+  <script src="timetable_parallel_medium.js?v=unified-core-7"></script>
 
   
  

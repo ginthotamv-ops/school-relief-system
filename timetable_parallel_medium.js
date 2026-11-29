@@ -1,6 +1,11 @@
 
+const v7Collator = new Intl.Collator('si', {numeric:true,sensitivity:'base'});
+function v7ClassSort(a,b){return (cleanGradeNum(a.grade)||0)-(cleanGradeNum(b.grade)||0)||v7Collator.compare(a.name||a.id,b.name||b.id);}
+function v7TeacherSort(a,b){const num=t=>String(t.schoolNo??'').trim(); const x=num(a),y=num(b);return (x?0:1)-(y?0:1)||v7Collator.compare(x,y)||v7Collator.compare(a.name||'',b.name||'')||v7Collator.compare(a.id,b.id);}
+function v7TeacherIds(cs){return advIds((schoolClasses||[]).filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cs.grade)).flatMap(c=>advKey(getAssignedTeacherIdForClass(c,cs.subject))==='excluded'?[]:[...advIds(getAssignedTeacherIdForClass(c,cs.subject)),...advRuleIds(advRule(c,cs.subject))]));}
+function v7FilterOptions(id,items){const el=document.getElementById(id);if(!el)return '';const old=el.value;el.replaceChildren(new Option(el.dataset.all,''),...items.map(([v,l])=>new Option(l,v)));el.value=items.some(([v])=>v===old)?old:'';return el.value;}
 function coreCount(cs) { return cs?.teacherMode === 'CORE3' ? 3 : cs?.teacherMode === 'CORE2' ? 2 : 1; }
-function coreLabel(cs) { return ['Single','Core-2','Core-3'][coreCount(cs)-1]; }
+function coreLabel(cs) { const n=coreCount(cs);return `<span title="${['Single','Core-2','Core-3'][n-1]}" aria-label="${['Single','Core-2','Core-3'][n-1]}" class="inline-flex gap-0.5 text-indigo-700">${'<i class="fa-solid fa-user" aria-hidden="true"></i>'.repeat(n)}</span>`; }
 function coreSubject(cls,sub) { return (curriculumSubjects||[]).find(c=>cleanGradeNum(c.grade)===cleanGradeNum(cls?.grade)&&cleanSubjectKey(c.subject)===cleanSubjectKey(sub)); }
 function coreBuildRow(row,cls,cs) {
   const rule=advRule(cls,cs.subject);
@@ -2837,18 +2842,19 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
 // =========================================================================
 function renderIndividualTeacherSchedule() {
   const select = document.getElementById("printTeacherSelect");
-  const teacherList = window.teachers || [];
+  const teacherList = (window.teachers || []).slice().sort(v7TeacherSort);
   const scheduleData = window.masterSchedule || [];
 
   // Dropdown එක පිරවීම
-  if (select && select.options.length === 0 && teacherList.length > 0) {
+  if (select) {
+    const previous = select.value;
     let optionsHtml = '<option value="">-- ගුරුභවතෙකු තෝරන්න --</option>';
     teacherList.forEach(t => {
       if (t) {
         optionsHtml += `<option value="${t.id}">${t.name || t.id} (${t.subject || 'සාමාන්‍ය'})</option>`;
       }
     });
-    select.innerHTML = optionsHtml;
+    if(select.dataset.v7Options !== optionsHtml){ select.innerHTML = optionsHtml; select.dataset.v7Options=optionsHtml; select.value=previous; }
   }
 
   const tId = select ? select.value : null;
@@ -3575,7 +3581,7 @@ window.executeResetTimetables = executeResetTimetables;
       const currentVal = sel.value;
       sel.innerHTML = "";
       const enabledGrades = new Set(gradeSettings.filter(g => g.enabled).map(g => g.grade));
-      const valid = schoolClasses.filter(c => enabledGrades.has(c.grade));
+      const valid = schoolClasses.filter(c => enabledGrades.has(c.grade)).sort(v7ClassSort);
       valid.forEach(c => {
         sel.innerHTML += `<option value="${c.id}">${c.name} (${getSectionOfGrade(c.grade)})</option>`;
       });
@@ -6536,7 +6542,7 @@ function openSubjectTeachersModal(arg1, arg2) {
   document.getElementById("subModalGradeSection").innerText = `(Grade ${grade} | අංශය: ${section})`;
   document.getElementById("subModalPeriodsBadge").innerText = `${subjectPeriods} Periods / සතියට`;
 
-  const classesOfGrade = (schoolClasses || []).filter(c => cleanGradeNum(c.grade) === grade);
+  const classesOfGrade = (schoolClasses || []).filter(c => cleanGradeNum(c.grade) === grade).sort(v7ClassSort);
   const container = document.getElementById("subModalClassList");
   if (!container) return;
   container.innerHTML = "";
@@ -6588,9 +6594,10 @@ function openSubjectTeachersModal(arg1, arg2) {
     }
    
     // ගුරු ලැයිස්තු වර්ගීකරණය
-    const primaryTeachers = (teachers || []).filter(t => cleanSubjectKey(t.subject) === targetSubNorm);
+    const primaryTeachers = (teachers || []).filter(t => cleanSubjectKey(t.subject) === targetSubNorm).sort(v7TeacherSort);
     const sectionTeachers = (teachers || []).filter(t => cleanSubjectKey(t.subject) !== targetSubNorm && (typeof isTeacherInTargetSection === "function" ? isTeacherInTargetSection(t, section) : true));
-    const otherTeachers = (teachers || []).filter(t => !primaryTeachers.some(pt => pt.id === t.id) && !sectionTeachers.some(st => st.id === t.id));
+    const otherTeachers = (teachers || []).filter(t => !primaryTeachers.some(pt => pt.id === t.id) && !sectionTeachers.some(st => st.id === t.id)).sort(v7TeacherSort);
+    sectionTeachers.sort(v7TeacherSort);
 
     const buildOption = (t) => {
       const isSelected = !isExcluded && (advKey(t.id) === advKey(currentTeacherId) || advRuleIds(advRule(cls,cs.subject)).some(id=>advKey(id)===advKey(t.id)));
@@ -6683,6 +6690,7 @@ function openSubjectTeachersModal(arg1, arg2) {
     row.appendChild(advancedButton);
     coreBuildRow(row,cls,cs);
     container.appendChild(row);
+    onSubjectTeacherExcludeToggle(row.querySelector(".sub-exclude-class-chk"));
   });
 
   const modal = document.getElementById("subjectTeachersModal");
@@ -6695,30 +6703,17 @@ function openSubjectTeachersModal(arg1, arg2) {
 
     // 🔴 නිවැරදි කළ onSubjectTeacherExcludeToggle ශ්‍රිතය:
 function onSubjectTeacherExcludeToggle(chk) {
-  // .p-2.5 වෙනුවට වලංගු CSS Attribute Selector එකක් භාවිත කිරීම
-  const row = chk.closest("[class*='p-2.5']") || chk.closest(".border-b") || chk.closest(".sub-teacher-row");
-  if (!row) return;
-
-  const teacherSelect = row.querySelector(".sub-teacher-assign-select");
-  const groupSelect = row.querySelector(".sub-cluster-group-select");
-
-  if (chk.checked) {
-    if (teacherSelect) {
-      teacherSelect.value = "";
-      teacherSelect.classList.add("opacity-40", "cursor-not-allowed", "bg-slate-100", "pointer-events-none");
-    }
-    if (groupSelect) {
-      groupSelect.value = "none";
-      groupSelect.classList.add("opacity-40", "cursor-not-allowed", "pointer-events-none");
-    }
-  } else {
-    if (teacherSelect) {
-      teacherSelect.classList.remove("opacity-40", "cursor-not-allowed", "bg-slate-100", "pointer-events-none");
-    }
-    if (groupSelect) {
-      groupSelect.classList.remove("opacity-40", "cursor-not-allowed", "pointer-events-none");
-    }
-  }
+  const row=chk?.closest('.sub-teacher-row'); if(!row)return;
+  const excluded=chk.checked;
+  const selects=coreRowSelects(row);
+  const group=row.querySelector('.sub-cluster-group-select');
+  const details=row.querySelector('.core-days-details');
+  const controls=[selects[0]?.parentElement,group?.parentElement,details,...Array.from(row.children).filter(x=>x.tagName==='BUTTON')].filter(Boolean);
+  controls.forEach(el=>{el.hidden=excluded;el.classList.toggle('hidden',excluded);});
+  [...selects,group].filter(Boolean).forEach(el=>{el.disabled=excluded;el.classList.remove('opacity-40','cursor-not-allowed','bg-slate-100','pointer-events-none');});
+  if(excluded){selects.forEach(el=>el.value='NONE');if(group)group.value='none';if(details)details.open=false;row.querySelectorAll('.core-day').forEach(c=>c.checked=false);}
+  else if(row.dataset.v7Excluded==='1'){row.querySelectorAll('.core-day').forEach(c=>c.checked=true);}
+  row.dataset.v7Excluded=excluded?'1':'0';
 }
 
 window.onSubjectTeacherExcludeToggle = onSubjectTeacherExcludeToggle;
@@ -7181,6 +7176,7 @@ function renderGradeTimetableGrid() {
       return { id: String(c), name: String(c) };
     });
 
+  targetClasses.sort(v7ClassSort);
   if (targetClasses.length === 0) {
     thead.innerHTML = "";
     tbody.innerHTML = `<tr><td class="p-8 text-center text-slate-400 font-bold">පන්ති හමු නොවීය.</td></tr>`;
@@ -9618,7 +9614,7 @@ window.removeTimetableSlot = removeTimetableSlot;
       if (!tbody) return;
       tbody.innerHTML = "";
 
-      schoolClasses.forEach(c => {
+      schoolClasses.slice().sort(v7ClassSort).forEach(c => {
         const teacher = teachers.find(t => t.id === c.classTeacherId);
         tbody.innerHTML += `
           <tr class="border-b hover:bg-slate-50">
@@ -10867,11 +10863,12 @@ function toggleSelectAllCurriculumGrades(masterChk) {
 
       const container = document.getElementById("curriculumGradesCheckboxContainer");
       if (container) {
+        const selectedGrades=new Set([...container.querySelectorAll("input:checked")].map(el=>el.value));
         container.innerHTML = "";
         gradeSettings.filter(g => g.enabled).forEach(g => {
           container.innerHTML += `
             <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer bg-slate-50 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg border border-slate-200 transition">
-              <input type="checkbox" value="${g.grade}" class="curriculum-grade-chk w-4 h-4 text-indigo-600 rounded">
+              <input type="checkbox" value="${g.grade}" ${selectedGrades.has(String(g.grade))?"checked":""} class="curriculum-grade-chk w-4 h-4 text-indigo-600 rounded">
               <span>Grade ${g.grade}</span>
             </label>
           `;
@@ -11374,7 +11371,8 @@ async function saveSubjectTeachersAssignmentV2() {
       if(!r?.enabled)return false;
       const group=row.querySelector('.sub-cluster-group-select');
       const excluded=row.querySelector('.sub-exclude-class-chk');
-      return excluded?.checked || (group?.value && group.value!=='none') || advKey(sel.value)!==advKey(getAssignedTeacherIdForClass(cls,advancedSubject));
+      if(excluded?.checked){return (masterSchedule||[]).some(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===cleanSubjectKey(advancedSubject)||Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===cleanSubjectKey(advancedSubject))));}
+      return (group?.value && group.value!=='none') || advKey(sel.value)!==advKey(getAssignedTeacherIdForClass(cls,advancedSubject));
     });
     if(conflict){alert('Advanced rule සක්‍රිය පන්තියක සාමාන්‍ය ගුරු පැවරුම, Group හෝ Exclude වෙනස් කිරීමට පළමුව Advanced rule අක්‍රිය කරන්න.');return;}
   }
@@ -11466,7 +11464,7 @@ async function saveSubjectTeachersAssignmentV2() {
     const keyName = typeof makeAllocKey === "function" ? makeAllocKey(cls.name, subKey) : `${cls.name}___${subKey}`;
 
     cls.subjectTeachers[subKey] = "EXCLUDED";
-    
+    if(cls.advancedTeacherRules)delete cls.advancedTeacherRules[subKey];
     delete cls.combinedSubjectGroups[subKey];
     delete clusterStorage[rawKey];
     delete clusterStorage[safeKey];
@@ -12601,6 +12599,13 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
         ? (curriculumSubjects || []).filter(c => cleanGradeNum(c.grade) === cleanGradeNum(filterGrade))
         : (curriculumSubjects || []);
 
+      const subjectNames=new Map((curriculumSubjects||[]).map(c=>[cleanSubjectKey(c.subject),c.subject]));
+      const subjectFilter=v7FilterOptions('curriculumFilterSubject', [...subjectNames].sort((a,b)=>v7Collator.compare(a[1],b[1])));
+      const teacherFilter=v7FilterOptions('curriculumFilterTeacher', (teachers||[]).slice().sort(v7TeacherSort).map(t=>[String(t.id),`${t.schoolNo? t.schoolNo+' · ':''}${t.name}`]));
+      const teacherMode=document.getElementById('curriculumTeacherFilterMode')?.value||'assigned';
+      const targetTeacher=(teachers||[]).find(t=>advKey(t.id)===advKey(teacherFilter));
+      const teacherSubjects=new Set([targetTeacher?.subject,...advIds(targetTeacher?.subjects)].filter(Boolean).map(cleanSubjectKey));
+      list=list.filter(cs=>(!subjectFilter||cleanSubjectKey(cs.subject)===subjectFilter)&&(!teacherFilter||(teacherMode==='specialty'?teacherSubjects.has(cleanSubjectKey(cs.subject)):v7TeacherIds(cs).some(id=>advKey(id)===advKey(teacherFilter))))).sort((a,b)=>cleanGradeNum(a.grade)-cleanGradeNum(b.grade)||v7Collator.compare(a.subject,b.subject));
       // 🔴 වෙනස්කම 1: colspan එක 7 කිරීම
       if (list.length === 0) {
         tbody.innerHTML = '<tr><td colspan="8" class="p-5 text-center text-slate-400 font-bold">විෂයන් කිසිවක් හමු නොවීය.</td></tr>';
