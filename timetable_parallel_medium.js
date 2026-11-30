@@ -62,7 +62,7 @@ function corePrepareAssignments(cs,rows) {
       const wanted=excluded?[]:rule?.mode==='DAY_BASED'?dayTeachers[normalizeDayNumber(slot.day)]:ids;
       for(const target of targets){
         if(advSlotIds(target).map(advKey).sort().join('|')===wanted.map(advKey).sort().join('|'))continue;
-        if(!wanted.length)throw Error(cls.name+': existing periods require at least one assigned teacher.');
+        if(!wanted.length && (excluded || rule?.enabled))throw Error(cls.name+': existing periods conflict with exclusion or configured teaching days.');
         if(advSlotGroups(slot).length)throw Error(cls.name+': use the parallel medium editor.');
         updates.push({slot,target,wanted});
       }
@@ -73,7 +73,8 @@ function corePrepareAssignments(cs,rows) {
   for(const row of rows){
     const group=row.querySelector('.sub-cluster-group-select')?.value;
     if(!group||group==='none'||row.querySelector('.sub-exclude-class-chk')?.checked)continue;
-    const signature=JSON.stringify([coreRowSelects(row).map(x=>x.value),[...row.querySelectorAll('.core-day')].map(x=>x.checked)]);
+    const selections=coreRowSelects(row).map(x=>x.value);
+    const signature=advIds(selections).length ? JSON.stringify([selections,[...row.querySelectorAll('.core-day')].map(x=>x.checked)]) : 'UNASSIGNED';
     if(groupSignatures.has(group)&&groupSignatures.get(group)!==signature)throw Error('Group teachers/days differ. Re-select the group to sync all teachers.');
     groupSignatures.set(group,signature);
   }
@@ -83,7 +84,7 @@ function corePrepareAssignments(cs,rows) {
     if(!proposed.has(u.slot))proposed.set(u.slot,JSON.parse(JSON.stringify(u.slot)));
     const copy=proposed.get(u.slot);
     const target=u.target===u.slot?copy:Object.values(copy.basketItems)[Object.values(u.slot.basketItems).indexOf(u.target)];
-    target.teacherId=u.wanted[0];target.teacherIds=[...u.wanted];
+    target.teacherId=u.wanted[0] || null;target.teacherIds=[...u.wanted];
   }
   const schedule=(masterSchedule||[]).map(slot=>proposed.get(slot)||slot);
   for(const [original,slot] of proposed){
@@ -101,7 +102,7 @@ function corePrepareAssignments(cs,rows) {
       if(!sameGroup||common.some(id=>!subjects(slot,id).some(sub=>subjects(other,id).includes(sub))))throw Error(slot.classId+' / '+other.classId+': teacher clash on '+slot.day+' period '+slot.period+'. No changes saved.');
     }
   }
-  for(const u of updates){u.target.teacherId=u.wanted[0];u.target.teacherIds=[...u.wanted];}
+  for(const u of updates){u.target.teacherId=u.wanted[0] || null;u.target.teacherIds=[...u.wanted];}
   for(const x of plans){x.cls.advancedTeacherRules ||= {};if(x.rule){x.rule.coreTeacherIds=Object.fromEntries(advIds(x.rule.coreTeacherIds).map((id,i)=>['t'+i,id]));x.cls.advancedTeacherRules[key]=x.rule;}else delete x.cls.advancedTeacherRules[key];if(!advIds(x.first.value).length)x.first.value='NONE';}
 }
 
@@ -187,15 +188,15 @@ function unifiedBasketPlanUncached(task, day) {
       const rule = advRule(cls, subject);
       if (advKey(getAssignedTeacherIdForClass(cls,subject)) === 'excluded') continue;
       if (rule?.mode === 'PARALLEL_MEDIUM') return null; // nested parallel rooms not supported
-      if (coreCount(coreSubject(cls,subject)) > 1 && !rule?.enabled) return null;
       const ids = resolveTeachersForDay(cls,subject,day);
-      if (!advRegistered(ids)) return null;
+      // Unassigned subjects remain schedulable; configured advanced rules stay strict.
+      if (rule?.enabled ? !advRegistered(ids) : (ids.length > 0 && (!advRegistered(ids) || coreCount(coreSubject(cls,subject)) > 1))) return null;
       for (const id of ids) {
         const k = advKey(id), sub = cleanSubjectKey(subject);
         if (teacherSubjects.has(k) && teacherSubjects.get(k) !== sub) return null;
         teacherSubjects.set(k,sub);
       }
-      items.push({subject,teacherId:ids[0],teacherIds:ids});
+      items.push({subject,teacherId:ids[0] || null,teacherIds:ids});
     }
     if (!items.length) return null;
     result.set(advKey(cid),items);
@@ -4166,7 +4167,7 @@ function isPlacementValid(scheduleList, task, day, startPeriod, isSingleClass = 
   const advanced = !task.isBasket && advRule(advClass(task.classId),task.subject)?.enabled;
   const requiredIds = task.isBasket ? [] : advTaskIds(task,day);
   if (advanced && !advRegistered(requiredIds)) return false;
-  if (!task.isBasket && coreCount(coreSubject(advClass(task.classId),task.subject))>1 && !advanced) return false;
+  if (!task.isBasket && coreCount(coreSubject(advClass(task.classId),task.subject))>1 && !advanced && requiredIds.length>0) return false;
   if (!task.isBasket && requiredIds.some(id => scheduleList.some(s => normalizeDayNumber(s.day) === normalizeDayNumber(day) && Number(s.period) >= startPeriod && Number(s.period) < startPeriod + chunkSize && advHasTeacher(s,id)))) return false;
 
   // 1. කාලච්ඡේද සීමා (1-8) සහ විවේකයේ නීතිය (4 සහ 5 යා වීම වැළැක්වීම)
@@ -5030,7 +5031,7 @@ window.triggerWholeSchoolAutoFill = triggerWholeSchoolAutoFill;
       if (!assignedTeacher) {
         if (teacherNameSpan) teacherNameSpan.innerHTML = '<span class="text-rose-600 font-bold"><i class="fa-solid fa-circle-exclamation mr-1"></i>මෙම විෂයට ගුරුවරයෙකු පවරා නැත</span>';
         if (teacherBadge) teacherBadge.classList.add("hidden");
-        if (btnSave) btnSave.disabled = true;
+        if (btnSave) btnSave.disabled = advKey(getAssignedTeacherIdForClass(advClass(classId),subjectName))==='excluded';
         return;
       }
 
@@ -5062,8 +5063,8 @@ window.triggerWholeSchoolAutoFill = triggerWholeSchoolAutoFill;
       const ids=special?resolveTeachersForDay(advClass(classId),subject,day):advIds(teacherId);
       if(advRule(advClass(classId),subject)?.mode==='PARALLEL_MEDIUM' && !advRoomFree(masterSchedule,advParallelGroups(advClass(classId),subject,day),day,[Number(period)],masterSchedule.filter(s=>advClass(s.classId)===advClass(classId)&&normalizeDayNumber(s.day)===normalizeDayNumber(day)&&Number(s.period)===Number(period)&&!s.isLocked&&!s.isCombined))){alert('Parallel medium room conflict');return;}
       if(special && !advCanPlace(masterSchedule,ids,day,[Number(period)],masterSchedule.filter(s=>advClass(s.classId)===advClass(classId)&&normalizeDayNumber(s.day)===normalizeDayNumber(day)&&Number(s.period)===Number(period)))) {alert('Advanced teacher rule: ගුරුවරුන් නිදහස් නැත හෝ දිනයට පවරා නැත.');return;}
-      if (!subject || (!teacherId && !special)) {
-        alert("කරුණාකර වලංගු ගුරුවරයෙකු සිටින විෂයයක් තෝරන්න.");
+      if (!subject || advKey(getAssignedTeacherIdForClass(advClass(classId),subject))==='excluded') {
+        alert("කරුණාකර පන්තියට අදාළ විෂයයක් තෝරන්න.");
         return;
       }
 
@@ -5079,6 +5080,9 @@ window.triggerWholeSchoolAutoFill = triggerWholeSchoolAutoFill;
         Number(s.period) === Number(period)
       );
 
+      if (slot?.isLocked || slot?.isCombined || slot?.isBasket) { alert('Locked / Combined period: use the appropriate editor first.'); return; }
+      if (!slot || cleanSubjectKey(slot.subject)!==cleanSubjectKey(subject)) { const quota=canAssignSubjectToSlot(classId,subject); if(!quota.allowed){alert(quota.reason);return;} }
+      if (!special && advIds(getAssignedTeacherIdForClass(advClass(classId),subject)).length && (!advRegistered(ids) || coreCount(coreSubject(advClass(classId),subject))>1)) { alert('Check teacher allocation.'); return; }
       if (slot) {
         slot.subject = subject;
         slot.teacherId = ids[0] || null;
@@ -6698,7 +6702,7 @@ function openSubjectTeachersModal(arg1, arg2) {
 
     const isNoneSelected = (!currentTeacherId || currentTeacherId === "NONE" || currentTeacherId === "") ? "selected" : "";
 
-    let optionsHtml = `<option value="NONE" ${isNoneSelected}>— Select teacher —</option>`;
+    let optionsHtml = `<option value="NONE" ${isNoneSelected}>— No teacher / පසුව පවරන්න —</option>`;
    
     if (primaryTeachers.length > 0) {
       optionsHtml += `<optgroup label="⭐ ${cs.subject} ප්‍රධාන විෂය වන ගුරුවරුන්" style="font-weight: 800;">`;
@@ -6999,9 +7003,8 @@ function handleSlotDrop(event, targetClassId, day, period) {
 
       // ගුරුවරුන් ස්වයංක්‍රීයව හඳුනාගැනීම
       const basketItems = (comb.subjects || []).map(subName => {
-        const subKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(subName) : subName.trim().toLowerCase();
-        const teacherId = (cls && cls.subjectTeachers && cls.subjectTeachers[subKey]) || null;
-        return { subject: subName, teacherId: teacherId };
+        const teacherId = advIds(getAssignedTeacherIdForClass(cls,subName))[0] || null;
+        return { subject: subName, teacherId };
       });
 
       scheduleList.push({
@@ -7021,6 +7024,7 @@ function handleSlotDrop(event, targetClassId, day, period) {
     // =========================================================================
     // 2. අලුතින් දමන්නේ සාමාන්‍ය තනි විෂයක් නම් (Drop Regular Subject)
     // =========================================================================
+    if (advKey(getAssignedTeacherIdForClass(advClass(targetClassId),newSubjectName))==='excluded') { alert('Subject excluded from class.'); return; }
     const isSameSubjectInSlot = existingSlot && existingSlot.subject === newSubjectName;
 
     // 🔴 පරීක්ෂාව 2: සතිපතා සීමාව (QUOTA) ඉක්මවා ඇත්දැයි බැලීම
@@ -7068,7 +7072,7 @@ function handleSlotDrop(event, targetClassId, day, period) {
       String(c.name).trim().toLowerCase() === cleanCurrentClassId.toLowerCase()
     );
     const subKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(dragData.subject) : dragData.subject.trim().toLowerCase();
-    const assignedTid = (curCls && curCls.subjectTeachers && curCls.subjectTeachers[subKey]) || null;
+    const assignedTid = advIds(getAssignedTeacherIdForClass(curCls,dragData.subject))[0] || null;
 
     scheduleList.push({
       classId: cleanCurrentClassId,
@@ -11618,9 +11622,9 @@ async function saveSubjectTeachersAssignmentV2() {
         window.classSubjectAllocations[safeKey] = commonTeacherId;
         assignedTeacherIdsSet.add(commonTeacherId);
       } else {
-        delete cls.subjectTeachers[subKey];
-        delete window.classSubjectAllocations[rawKey];
-        delete window.classSubjectAllocations[safeKey];
+        cls.subjectTeachers[subKey] = "NONE";
+        window.classSubjectAllocations[rawKey] = "NONE";
+        window.classSubjectAllocations[safeKey] = "NONE";
       }
       groupNames.push(cls.name || it.classIdentifier);
     });
@@ -11647,9 +11651,9 @@ async function saveSubjectTeachersAssignmentV2() {
       assignedTeacherIdsSet.add(it.teacherId);
       debugSingleLog.push(cls.name || it.classIdentifier);
     } else {
-      delete cls.subjectTeachers[subKey];
-      delete window.classSubjectAllocations[rawKey];
-      delete window.classSubjectAllocations[safeKey];
+      cls.subjectTeachers[subKey] = "NONE";
+      window.classSubjectAllocations[rawKey] = "NONE";
+      window.classSubjectAllocations[safeKey] = "NONE";
     }
   });
 
@@ -11712,6 +11716,8 @@ async function saveSubjectTeachersAssignmentV2() {
     msg += `කිසිදු පන්තියකට ගුරුවරයෙකු හෝ කාණ්ඩයක් තෝරා නැත.`;
   }
 
+  const unassigned = [...standaloneList, ...Object.values(groupedMap).flat()].filter(it=>advKey(getAssignedTeacherIdForClass(it.cls,cs.subject))==='none');
+  if(unassigned.length) msg += `\n\nNo teacher (periods allowed): ${unassigned.map(it=>it.cls.name||it.classIdentifier).join(', ')}`;
   alert(msg);
 }
 
