@@ -3796,7 +3796,7 @@ function openAutoFillConfigModal(targetClassId = null) {
   const modal = document.getElementById("autoFillConfigModal");
   if (!modal) {
     // Modal එක නැතිනම් Default ලෙස ධාවනය කරයි
-    runAutomatedTimetableGenerator('PEDAGOGICAL', targetClassId);
+    runAutomatedTimetableGenerator('FAST', targetClassId);
     return;
   }
 
@@ -3862,7 +3862,7 @@ function applyAndExecuteAutoFill() {
 
   // D. Mode
   const modeRadio = document.querySelector('input[name="autoGenMode"]:checked');
-  const selectedMode = modeRadio ? modeRadio.value : "PEDAGOGICAL";
+  const selectedMode = modeRadio ? modeRadio.value : "FAST";
 
   const targetCid = pendingAutoFillTargetClassId;
   closeAutoFillConfigModal();
@@ -4341,11 +4341,13 @@ function v5ScheduleIndex(initial) {
 let v5GenerationActive=false;
 function v5Progress(total){
   const el=document.createElement('div');el.style.cssText='position:fixed;inset:0;z-index:10000;background:#0f172acc;display:flex;align-items:center;justify-content:center;padding:16px';
-  el.innerHTML='<div style="background:white;color:#172554;border-radius:16px;padding:24px;width:min(460px,100%);font:14px sans-serif"><strong>Timetable Generator V5</strong><p data-status>Preparing...</p><progress style="width:100%" max="100" value="0"></progress><p>Best search depth (not saved timetable)</p><button type="button" style="background:#be123c;color:white;padding:10px 18px;border-radius:8px">Cancel</button></div>';
+  el.innerHTML='<div style="background:white;color:#172554;border-radius:16px;padding:24px;width:min(460px,100%);font:14px sans-serif"><strong>Timetable Generator V6</strong><p data-status>Preparing...</p><progress style="width:100%" max="100" value="0"></progress><p>Best candidate tasks (not saved until confirmed)</p><button type="button" style="background:#be123c;color:white;padding:10px 18px;border-radius:8px">Cancel</button></div>';
   let cancelled=false;el.querySelector('button').onclick=()=>{cancelled=true;el.querySelector('[data-status]').textContent='Cancelling…';};document.body.appendChild(el);
   return {get cancelled(){return cancelled;},update(mode,n,depth){el.querySelector('[data-status]').textContent=mode+' | '+n.toLocaleString()+' iterations | '+Math.max(0,depth)+' / '+total+' tasks';el.querySelector('progress').value=100*Math.max(0,depth)/Math.max(1,total);},close(){el.remove();}};
 }
-async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassId = null) {
+async function runAutomatedTimetableGenerator(mode = "FAST", targetClassId = null) {
+  const fillRemaining=mode==="FILL_REMAINING";
+  const fastMode=fillRemaining||mode==="FAST";
   if(v5GenerationActive){alert("Generator already running.");return;}
   let scheduleList = (typeof masterSchedule !== "undefined" && Array.isArray(masterSchedule)) 
     ? masterSchedule 
@@ -4360,9 +4362,9 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
   if (!targetClasses.length) { alert("කරුණාකර පළමුව පන්තියක් තෝරන්න."); return; }
   if (isSingleClass && targetClasses.length > 1 && !confirm(
     'Combined Group නිසා පහත පන්ති එකට සකස් කළ යුතුය: '+targetClasses.map(c=>c.name||c.id).join(', ')+
-    '\nLocked periods වෙනස් නොවේ. මෙම පන්තිවල අනෙක් කාලච්ඡේද නැවත සකස් වේ. ඉදිරියට යන්නද?')) return;
+    (fillRemaining?'\nපවතින සියලු වාර ආරක්ෂා වේ. හිස් වාර පමණක් පිරවීමට ඉදිරියට යන්නද?':'\nLocked periods වෙනස් නොවේ. මෙම පන්තිවල අනෙක් කාලච්ඡේද නැවත සකස් වේ. ඉදිරියට යන්නද?'))) return;
   const scope = new Set(targetClasses.map(c=>advKey(c.id)));
-  const workingSchedule = scheduleList.filter(s=>!scope.has(advKey(advClass(s.classId)?.id||s.classId)) || Boolean(s.isLocked));
+  const workingSchedule = scheduleList.filter(s=>fillRemaining || !scope.has(advKey(advClass(s.classId)?.id||s.classId)) || Boolean(s.isLocked));
   if (!isSingleClass) targetClasses.sort((a,b)=>cleanGradeNum(b.grade)-cleanGradeNum(a.grade));
 
   // 2. Task Queue එක සැකසීම
@@ -4384,6 +4386,143 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
 
   const days = [0, 1, 2, 3, 4];
   const periods = [1, 2, 3, 4, 5, 6, 7, 8];
+
+  // V6: shared atomic placement; caller must validate against the full schedule.
+  function placeTask(task,slot,tempSchedule,idx) {
+        const newPlacedSlots = [];
+
+        const targetLab = (typeof getRequiredLabForClassSubject === "function" && (task.chunkSize >= 2 || task.isPractical))
+          ? getRequiredLabForClassSubject(task.subject, task.grade)
+          : null;
+
+        if (task.isBasket) {
+          const linkedClasses = (task.linkedClassIds && task.linkedClassIds.length > 0)
+            ? task.linkedClassIds
+            : [task.classId];
+
+          linkedClasses.forEach(cid => {
+            const clsObj = allClasses.find(c => 
+              String(c.id).trim().toLowerCase() === String(cid).trim().toLowerCase() ||
+              String(c.name).trim().toLowerCase() === String(cid).trim().toLowerCase()
+            );
+
+            const basketItems = unifiedBasketPlan(task,slot.day).get(advKey(cid));
+
+            for (let offset = 0; offset < task.chunkSize; offset++) {
+              const alreadyExists = tempSchedule.some(s => 
+                String(s.classId).trim().toLowerCase() === String(cid).trim().toLowerCase() &&
+                Number(s.day) === Number(slot.day) &&
+                Number(s.period) === Number(slot.period + offset)
+              );
+
+              if (!alreadyExists) {
+                const slotObj = {
+                  classId: cid,
+                  day: slot.day,
+                  period: slot.period + offset,
+                  subject: task.subject,
+                  teacherId: null,
+                  isLocked: false,
+                  isCombined: true,
+                  isBasket: true,
+                  combinedSubjectId: task.combinedSubjectId,
+                  groupCode: task.groupCode,
+                  basketItems: basketItems,
+                  teacherIds: advIds(basketItems.flatMap(advSlotIds)),
+                  combinedWithClasses: linkedClasses.filter(x=>advKey(x)!==advKey(cid)),
+                  labId: targetLab ? targetLab.id : null
+                };
+                newPlacedSlots.push(slotObj);
+                tempSchedule.push(slotObj); idx.add(slotObj);
+              }
+            }
+          });
+        } else {
+          for (let offset = 0; offset < task.chunkSize; offset++) {
+            const slotObj = {
+              classId: task.classId,
+              day: slot.day,
+              period: slot.period + offset,
+              subject: task.subject,
+              teacherId: advTaskIds(task,slot.day)[0] || null,
+              ...(advRule(advClass(task.classId),task.subject)?.enabled ? advSlotFields(advClass(task.classId),task.subject,slot.day,advTaskIds(task,slot.day)) : {}),
+              isLocked: false,
+              isCombined: false,
+              labId: targetLab ? targetLab.id : null
+            };
+            newPlacedSlots.push(slotObj);
+            tempSchedule.push(slotObj); idx.add(slotObj);
+          }
+        }
+
+    return newPlacedSlots;
+  }
+  // V6: bounded greedy scheduling, with retries from a fresh retained baseline.
+  async function executeFast() {
+    const started=Date.now(), deadline=started+12000;
+    let best=null, attempts=0, processed=0, lastYield=0;
+    const weight=t=>Number(t.chunkSize)*(t.isBasket?(t.linkedClassIds||[t.classId]).length:1);
+    const constrained=t=>Boolean(t.isBasket||advRule(advClass(t.classId),t.subject)?.enabled);
+    const totalWeight=taskQueue.reduce((n,t)=>n+weight(t),0);
+    for(let pass=0;pass<3 && !progress.cancelled;pass++) {
+      if(pass>0 && Date.now()>deadline)break;
+      attempts++;
+      const tempSchedule=[...workingSchedule], idx=v5ScheduleIndex(tempSchedule);
+      const order=taskQueue.map((t,i)=>({t,i,j:pass?Math.random()*70:0})).sort((a,b)=>
+        (Number(constrained(b.t))-Number(constrained(a.t))) ||
+        (Number(b.t.chunkSize)-Number(a.t.chunkSize)) ||
+        ((b.t.priority||0)+b.j-(a.t.priority||0)-a.j) || a.i-b.i).map(x=>x.t);
+      const missed=[], placed=[];
+      function choose(t) {
+        let bestSlot=null,bestScore=-Infinity;
+        const classSlots=idx.classSlots(t.classId);
+        for(const day of days)for(const period of periods){
+          if(!idx.quickFree(t,day,period)||!isPlacementValid(idx.relevant(t,day,period),t,day,period,isSingleClass))continue;
+          const has=classSlots.some(s=>normalizeDayNumber(s.day)===day && (t.isBasket?s.combinedSubjectId===t.combinedSubjectId:!s.isCombined&&cleanSubjectKey(s.subject)===cleanSubjectKey(t.subject)));
+          const score=(has?-300:1000)+getPedagogicalScore({...t,teacherId:advTaskIds(t,day)[0]||null},day,period,classSlots,tempSchedule)+(pass?Math.random()*250:0);
+          if(score>bestScore){bestScore=score;bestSlot={day,period};}
+        }
+        if(bestSlot&&!isPlacementValid(tempSchedule,t,bestSlot.day,bestSlot.period,isSingleClass))return null;
+        return bestSlot;
+      }
+      let placedWeight=0;
+      for(let i=0;i<order.length;i++){
+        if(progress.cancelled)return best;
+        // Always complete the initial pass; later attempts stop at the soft time budget.
+        if(pass>0&&Date.now()>deadline){missed.push(...order.slice(i));break;}
+        const t=order[i],slot=choose(t);processed++;
+        if(slot){const records=placeTask(t,slot,tempSchedule,idx);placed.push({t,records});placedWeight+=weight(t);}else missed.push(t);
+        if(Date.now()-lastYield>50){progress.update('FAST · pass '+(pass+1),processed,Math.max(placed.length,best?.placedCount||0));await new Promise(r=>setTimeout(r,0));lastYield=Date.now();}
+      }
+      // Limited repair: move one generated block, never retained/locked periods.
+      for(let i=0;i<missed.length && i<12 && Date.now()<deadline && !progress.cancelled;i++){
+        const t=missed[i];
+        const related=placed.filter(x=>x.records.some(s=>(t.linkedClassIds||[t.classId]).some(id=>advKey(advClass(id)?.id||id)===advKey(advClass(s.classId)?.id||s.classId)))).slice(-6);
+        for(const entry of related){
+          if(Date.now()>deadline)break;
+          const remove=records=>{for(const r of records){tempSchedule.splice(tempSchedule.indexOf(r),1);idx.remove(r);}};
+          const restore=records=>{for(const r of records){tempSchedule.push(r);idx.add(r);}};
+          remove(entry.records);
+          // Removing a middle block must not strand non-contiguous periods.
+          const safeRemoval=entry.records.every(old=>{
+            const ps=[...new Set(idx.classSlots(old.classId).filter(s=>normalizeDayNumber(s.day)===normalizeDayNumber(old.day) && (entry.t.isBasket?s.isCombined&&s.combinedSubjectId===entry.t.combinedSubjectId:!s.isCombined&&cleanSubjectKey(s.subject)===cleanSubjectKey(entry.t.subject))).map(s=>Number(s.period)))].sort((a,b)=>a-b);
+            return ps.every((p,i)=>!i||(p===ps[i-1]+1&&p!==5));
+          });
+          if(!safeRemoval){restore(entry.records);continue;}
+          const slot=choose(t);
+          if(slot){const newRecords=placeTask(t,slot,tempSchedule,idx), moved=choose(entry.t);
+            if(moved){entry.records=placeTask(entry.t,moved,tempSchedule,idx);placed.push({t,records:newRecords});placedWeight+=weight(t);missed.splice(i,1);i--;break;}
+            remove(newRecords);
+          }
+          restore(entry.records);
+        }
+        await new Promise(r=>setTimeout(r,0));
+      }
+      if(!best||placedWeight>best.placedWeight)best={success:missed.length===0,resultSchedule:tempSchedule.slice(),unplaced:missed.slice(),placedCount:placed.length,placedWeight,totalWeight,iterationCount:processed,attempts};
+      if(best.success)break;
+    }
+    return best;
+  }
 
   // 3. Solver ශ්‍රිතය (Backtracking Core)
   async function executeSolver(currentMode) {
@@ -4472,71 +4611,7 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
       candidateSlots=candidates(task,true);
       for (let slot of candidateSlots) {
         if(!isPlacementValid(tempSchedule,task,slot.day,slot.period,isSingleClass))continue;
-        const newPlacedSlots = [];
-
-        const targetLab = (typeof getRequiredLabForClassSubject === "function" && (task.chunkSize >= 2 || task.isPractical))
-          ? getRequiredLabForClassSubject(task.subject, task.grade)
-          : null;
-
-        if (task.isBasket) {
-          const linkedClasses = (task.linkedClassIds && task.linkedClassIds.length > 0)
-            ? task.linkedClassIds
-            : [task.classId];
-
-          linkedClasses.forEach(cid => {
-            const clsObj = allClasses.find(c => 
-              String(c.id).trim().toLowerCase() === String(cid).trim().toLowerCase() ||
-              String(c.name).trim().toLowerCase() === String(cid).trim().toLowerCase()
-            );
-
-            const basketItems = unifiedBasketPlan(task,slot.day).get(advKey(cid));
-
-            for (let offset = 0; offset < task.chunkSize; offset++) {
-              const alreadyExists = tempSchedule.some(s => 
-                String(s.classId).trim().toLowerCase() === String(cid).trim().toLowerCase() &&
-                Number(s.day) === Number(slot.day) &&
-                Number(s.period) === Number(slot.period + offset)
-              );
-
-              if (!alreadyExists) {
-                const slotObj = {
-                  classId: cid,
-                  day: slot.day,
-                  period: slot.period + offset,
-                  subject: task.subject,
-                  teacherId: null,
-                  isLocked: false,
-                  isCombined: true,
-                  isBasket: true,
-                  combinedSubjectId: task.combinedSubjectId,
-                  groupCode: task.groupCode,
-                  basketItems: basketItems,
-                  teacherIds: advIds(basketItems.flatMap(advSlotIds)),
-                  combinedWithClasses: linkedClasses.filter(x=>advKey(x)!==advKey(cid)),
-                  labId: targetLab ? targetLab.id : null
-                };
-                newPlacedSlots.push(slotObj);
-                tempSchedule.push(slotObj); idx.add(slotObj);
-              }
-            }
-          });
-        } else {
-          for (let offset = 0; offset < task.chunkSize; offset++) {
-            const slotObj = {
-              classId: task.classId,
-              day: slot.day,
-              period: slot.period + offset,
-              subject: task.subject,
-              teacherId: advTaskIds(task,slot.day)[0] || null,
-              ...(advRule(advClass(task.classId),task.subject)?.enabled ? advSlotFields(advClass(task.classId),task.subject,slot.day,advTaskIds(task,slot.day)) : {}),
-              isLocked: false,
-              isCombined: false,
-              labId: targetLab ? targetLab.id : null
-            };
-            newPlacedSlots.push(slotObj);
-            tempSchedule.push(slotObj); idx.add(slotObj);
-          }
-        }
+        const newPlacedSlots = placeTask(task,slot,tempSchedule,idx);
 
         if (await solve(taskIndex + 1)) return true;
 
@@ -4557,19 +4632,22 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
 
   // 4. මුලින් PEDAGOGICAL ක්‍රමයට උත්සාහ කිරීම
   // Cheap necessary capacity check before starting the search.
+  const capacityWarnings=[];
   for(const cls of targetClasses){
     const id=advKey(cls.id), occupied=new Set(workingSchedule.filter(s=>advKey(advClass(s.classId)?.id||s.classId)===id).map(s=>normalizeDayNumber(s.day)+':'+Number(s.period)));
     for(const e of (window.timetableConfig?.fixedSchoolEvents||[]))if(Number(e.day)>=0&&Number(e.day)<5&&Number(e.period)>=1&&Number(e.period)<=8)occupied.add(Number(e.day)+':'+Number(e.period));
     const demand=taskQueue.filter(t=>(t.linkedClassIds||[t.classId]).some(x=>advKey(advClass(x)?.id||x)===id)).reduce((n,t)=>n+Number(t.chunkSize),0);
-    if(demand>40-occupied.size){alert('Class '+cls.name+': '+demand+' remaining periods required, only '+(40-occupied.size)+' available. Review quotas and locked periods.');return;}
+    if(demand>40-occupied.size){capacityWarnings.push('Class '+cls.name+': '+demand+' remaining periods required, only '+(40-occupied.size)+' available.');}
+  
   }
+  if(capacityWarnings.length && (!fastMode || !confirm(capacityWarnings.join("\n")+"\nContinue with valid partial Auto-Fill?"))){if(!fastMode)alert(capacityWarnings.join("\n"));return;}
   const snapshot=()=>JSON.stringify([masterSchedule,schoolClasses,teachers,curriculumSubjects,window.combinedCurriculumSubjects,window.combinedSubjects,window.schoolLabs,window.timetableConfig,window.classSubjectAllocations]);
   const baseline=snapshot();
   v5GenerationActive=true;
   const progress=v5Progress(taskQueue.length);
   try {
   await new Promise(r=>setTimeout(r,0));
-  let outcome = await executeSolver(mode);
+  let outcome = fastMode ? await executeFast() : await executeSolver(mode);
 
   // 5. තදබද වුවහොත් SHUFFLE මඟින් උත්සාහ කිරීම
   if (!progress.cancelled && !outcome.success && mode === "PEDAGOGICAL") {
@@ -4580,7 +4658,17 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
   if(progress.cancelled){alert('Generation cancelled. Existing timetable unchanged.');return;}
   if(snapshot()!==baseline){alert('School data changed during generation. Existing timetable unchanged. Please retry.');return;}
   // 6. ප්‍රතිඵල සුරැකීම
-  if (outcome.success) {
+  if (fastMode && (!outcome || !outcome.placedCount)) {alert('No new valid periods found. Existing timetable unchanged.');return;}
+  if (outcome.success || fastMode) {
+    if(fastMode && !outcome.success){
+      const report=new Map();
+      for(const t of outcome.unplaced){for(const cid of (t.isBasket?(t.linkedClassIds||[t.classId]):[t.classId])){const k=cid+' / '+t.subject;report.set(k,(report.get(k)||0)+Number(t.chunkSize));}}
+      const rows=[...report].map(([subject,periods])=>({subject,periods}));
+      console.table(rows);
+      const msg='Fast Auto-Fill: '+outcome.placedCount+' / '+taskQueue.length+' tasks.\nUnplaced periods (remain in tray):\n'+rows.map(r=>r.subject+': '+r.periods).join('\n');
+      if(!confirm(msg+'\nSave this partial timetable? '+(fillRemaining?'Existing periods retained.':'Unlocked periods in selected scope will be replaced.'))){alert('Existing timetable unchanged.');return;}
+      if(snapshot()!==baseline){alert('School data changed. Existing timetable unchanged.');return;}
+    }
     if (Array.isArray(scheduleList)) {
       scheduleList.length = 0;
       scheduleList.push(...outcome.resultSchedule);
@@ -4597,7 +4685,7 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
     if (typeof refreshAllUI === "function") refreshAllUI();
 
     const scopeTitle = isSingleClass ? targetClasses.map(c=>c.name||c.id).join(", ") : `මුළු පාසලේම සියලු පන්ති`;
-    alert(`🎉 සාර්ථකයි! [${scopeTitle}] සඳහා විෂයන් සතිය පුරා දිනකට එක බැගින් (Zero-Day Distribution) සාර්ථකව සකසා සුරකින ලදී.`);
+    alert(fastMode ? `Fast Auto-Fill: [${scopeTitle}] ${outcome.placedCount}/${taskQueue.length} tasks saved. ${outcome.success?"All tasks placed.":"Remaining subjects: check tray and console report."}` : `🎉 සාර්ථකයි! [${scopeTitle}] සඳහා කාලසටහන සකසා සුරකින ලදී.`);
   } else {
     const t=outcome.blocked;
     const report={searchLimitReached:outcome.limited, iterations:outcome.iterationCount, deepestBlockedDepth:outcome.deepest, totalTasks:taskQueue.length, blockedTask:t||null};
@@ -4857,7 +4945,7 @@ window.buildTimetableTaskQueue = buildTimetableTaskQueue;
 // =========================================================================
 
 
-function triggerClassAutoFill(mode = 'PEDAGOGICAL') {
+function triggerClassAutoFill(mode = 'FAST') {
   const select = document.getElementById("activeClassSelect") || 
                  document.getElementById("classTimetableSelectClass") || 
                  document.getElementById("classSelect");
@@ -4868,11 +4956,11 @@ function triggerClassAutoFill(mode = 'PEDAGOGICAL') {
   runAutomatedTimetableGenerator(mode, select.value);
 }
 
-function triggerWholeSchoolAutoFill(mode = 'PEDAGOGICAL') {
+function triggerWholeSchoolAutoFill(mode = 'FAST') {
   const confirmMsg = confirm(
-    `⚠️ අවවාදයයි: මුළු පාසලේම සියලු පන්ති සඳහා ස්වයංක්‍රීය කාලසටහන [${mode === 'PEDAGOGICAL' ? 'AI මනෝවිද්‍යාත්මක ක්‍රමයට' : 'ස්මාර්ට් ශෆල් ක්‍රමයට'}] සකස් කිරීමට අවශ්‍ය බව තහවුරු කරන්නද?\n\n` +
+    `⚠️ අවවාදයයි: මුළු පාසලේම සියලු පන්ති සඳහා ස්වයංක්‍රීය කාලසටහන [${mode}] සකස් කිරීමට අවශ්‍ය බව තහවුරු කරන්නද?\n\n` +
     `• අගුළු ලූ (Locked) කාලච්ඡේද වෙනස් නොවේ.\n` +
-    `• අගුළු නොදැමූ කාලච්ඡේද නැවත සකස් වේ.`
+    (mode==='FILL_REMAINING'?`• පවතින සියලු වාර ආරක්ෂා වේ.`:`• අගුළු නොදැමූ කාලච්ඡේද නැවත සකස් වේ.`)
   );
   if (!confirmMsg) return;
   runAutomatedTimetableGenerator(mode, null);

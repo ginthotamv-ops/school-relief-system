@@ -644,13 +644,13 @@
               <i class="fa-solid fa-sliders text-indigo-600 text-[11px] w-4 text-center"></i>
               <div><div>සැකසුම් සහිතව</div><div class="text-[9px] text-slate-400 font-normal">ගුරුවරුන් & Labs තෝරා පිරවීම</div></div>
             </button>
-            <button type="button" onclick="document.getElementById('classAutoFillDropdown').classList.add('hidden'); triggerClassAutoFill('PEDAGOGICAL');" class="w-full text-left px-3 py-1.5 hover:bg-indigo-50 text-indigo-950 font-bold flex items-center gap-2 transition">
+            <button type="button" onclick="document.getElementById('classAutoFillDropdown').classList.add('hidden'); triggerClassAutoFill('FAST');" class="w-full text-left px-3 py-1.5 hover:bg-indigo-50 text-indigo-950 font-bold flex items-center gap-2 transition">
               <i class="fa-solid fa-brain text-purple-600 text-[11px] w-4 text-center"></i>
-              <div><div>AI මනෝවිද්‍යාත්මක ක්‍රමය</div><div class="text-[9px] text-slate-400 font-normal">ක්ෂණිකව සකස් කිරීම</div></div>
+              <div><div>Fast Auto-Fill</div><div class="text-[9px] text-slate-400 font-normal">හැකි වාර ඉක්මනින් පිරවීම</div></div>
             </button>
-            <button type="button" onclick="document.getElementById('classAutoFillDropdown').classList.add('hidden'); triggerClassAutoFill('SHUFFLE');" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-2 transition">
+            <button type="button" onclick="document.getElementById('classAutoFillDropdown').classList.add('hidden'); triggerClassAutoFill('FILL_REMAINING');" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-2 transition">
               <i class="fa-solid fa-shuffle text-slate-500 text-[11px] w-4 text-center"></i>
-              <div><div>ස්මාර්ට් ශෆල් (Shuffle)</div><div class="text-[9px] text-slate-400 font-normal">සසම්භාවී පිරවීම</div></div>
+              <div><div>Fill Remaining</div><div class="text-[9px] text-slate-400 font-normal">හිස් වාර පිරවීම</div></div>
             </button>
           </div>
         </div>
@@ -679,13 +679,13 @@
               <i class="fa-solid fa-sliders text-violet-600 text-[11px] w-4 text-center"></i>
               <div><div>සැකසුම් සහිතව</div><div class="text-[9px] text-slate-400 font-normal">ගුරුවරුන් & Labs තෝරා පිරවීම</div></div>
             </button>
-            <button type="button" onclick="document.getElementById('schoolAutoFillDropdown').classList.add('hidden'); triggerWholeSchoolAutoFill('PEDAGOGICAL');" class="w-full text-left px-3 py-1.5 hover:bg-violet-50 text-violet-950 font-bold flex items-center gap-2 transition">
+            <button type="button" onclick="document.getElementById('schoolAutoFillDropdown').classList.add('hidden'); triggerWholeSchoolAutoFill('FAST');" class="w-full text-left px-3 py-1.5 hover:bg-violet-50 text-violet-950 font-bold flex items-center gap-2 transition">
               <i class="fa-solid fa-brain text-purple-600 text-[11px] w-4 text-center"></i>
-              <div><div>AI මනෝවිද්‍යාත්මක ක්‍රමය</div><div class="text-[9px] text-slate-400 font-normal">ඉහළ සිට පහළට පිරවීම</div></div>
+              <div><div>Fast Auto-Fill</div><div class="text-[9px] text-slate-400 font-normal">හැකි වාර ඉක්මනින් පිරවීම</div></div>
             </button>
-            <button type="button" onclick="document.getElementById('schoolAutoFillDropdown').classList.add('hidden'); triggerWholeSchoolAutoFill('SHUFFLE');" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-2 transition">
+            <button type="button" onclick="document.getElementById('schoolAutoFillDropdown').classList.add('hidden'); triggerWholeSchoolAutoFill('FILL_REMAINING');" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-2 transition">
               <i class="fa-solid fa-shuffle text-slate-500 text-[11px] w-4 text-center"></i>
-              <div><div>ස්මාර්ට් ශෆල් (Shuffle)</div><div class="text-[9px] text-slate-400 font-normal">වේගවත් සසම්භාවී පිරවීම</div></div>
+              <div><div>Fill Remaining</div><div class="text-[9px] text-slate-400 font-normal">හිස් වාර පිරවීම</div></div>
             </button>
           </div>
         </div>
@@ -2327,18 +2327,22 @@
         <label class="font-bold text-slate-700 block mb-1">උත්පාදන ක්‍රමය (Generation Mode):</label>
         <div class="grid grid-cols-2 gap-2">
           <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-indigo-50/50 cursor-pointer">
-            <input type="radio" name="autoGenMode" value="PEDAGOGICAL" checked class="accent-indigo-600">
+            <input type="radio" name="autoGenMode" value="FAST" checked class="accent-indigo-600">
             <div>
-              <div class="font-bold text-slate-800">AI මනෝවිද්‍යාත්මක ක්‍රමය</div>
-              <div class="text-[10px] text-slate-500">උදෑසනට බර විෂයන් සහ සවසට සැහැල්ලු විෂයන්</div>
+              <div class="font-bold text-slate-800">Fast Auto-Fill (Default)</div>
+              <div class="text-[10px] text-slate-500">හැකි වාර ඉක්මනින් පුරවන්න</div>
             </div>
           </label>
           <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-            <input type="radio" name="autoGenMode" value="SHUFFLE" class="accent-indigo-600">
+            <input type="radio" name="autoGenMode" value="FILL_REMAINING" class="accent-indigo-600">
             <div>
-              <div class="font-bold text-slate-800">ස්මාර්ට් ශෆල් (Shuffle)</div>
-              <div class="text-[10px] text-slate-500">වේගවත් සසම්භාවී පිරවීම</div>
+              <div class="font-bold text-slate-800">Fill Remaining</div>
+              <div class="text-[10px] text-slate-500">පවතින වාර තබා හිස් වාර පුරවන්න</div>
             </div>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 cursor-pointer">
+            <input type="radio" name="autoGenMode" value="PEDAGOGICAL" class="accent-indigo-600">
+            <div><div class="font-bold">Advanced Optimizer</div><div class="text-[10px] text-slate-500">Full solution search (slow)</div></div>
           </label>
         </div>
       </div>
@@ -2524,7 +2528,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=autofill-indexed-v5-20261130"></script>
+  <script src="timetable_parallel_medium.js?v=autofill-fast-v6-20261130"></script>
 
   
  
