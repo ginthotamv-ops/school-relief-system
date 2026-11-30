@@ -6659,20 +6659,21 @@ function openSubjectTeachersModal(arg1, arg2) {
       const isSelected = !isExcluded && (advKey(t.id) === advKey(currentTeacherId) || advRuleIds(advRule(cls,cs.subject)).some(id=>advKey(id)===advKey(t.id)));
       const currentLoad = typeof getTeacherWorkloadCount === "function" ? getTeacherWorkloadCount(t.id, classIdentifier, cs.subject) : 0;
       const projectedLoad = currentLoad + subjectPeriods;
-      const no = t.schoolNo ? `[${t.schoolNo}]` : `[${t.id}]`;
+      const no = String(t.schoolNo ?? '').trim() || '—';
+      const teacherLabel = `[${no}] ${t.name} [${currentLoad}]`;
 
-      let labelText = `${t.name} ${no} (${currentLoad}/35)`;
+      let labelText = teacherLabel;
       let isDisabled = false;
 
       if (currentLoad >= 40) {
-        labelText = `⛔ ${t.name} ${no} (${currentLoad}/40 - පිරී ඇත)`;
+        labelText = `${teacherLabel} ⛔ (40 සීමාව පිරී ඇත)`;
         if (!isSelected) isDisabled = true;
       } else if (currentLoad >= 35 || projectedLoad > 35) {
         if (projectedLoad > 40 && !isSelected) {
-          labelText = `⛔ ${t.name} ${no} (${currentLoad}/35 ➔ +${subjectPeriods}=${projectedLoad} > 40 සීමාව ඉක්මවයි)`;
+          labelText = `${teacherLabel} ⛔ (+${subjectPeriods}=${projectedLoad} > 40 සීමාව ඉක්මවයි)`;
           isDisabled = true;
         } else {
-          labelText = `⚠️ ${t.name} ${no} (${currentLoad}/35 - විශේෂ අවසර 40 දක්වා)`;
+          labelText = `${teacherLabel} ⚠️ (විශේෂ අවසර 40 දක්වා)`;
         }
       }
 
