@@ -2542,16 +2542,21 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=dual-subject-admin-v1"></script>
+  <script src="timetable_parallel_medium.js?v=group-delete-transfer-v2"></script>
 
   
  
  
 <div id="gradeGroupEditor" class="hidden fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4 no-print">
 <div class="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[90vh] overflow-auto space-y-4">
-<h2 class="font-bold text-lg">ශ්‍රේණි කාණ්ඩ කළමනාකරණය</h2><p class="text-xs text-slate-600">ශ්‍රේණි තෝරා නව කාණ්ඩයක් සාදන්න හෝ පවතින කාණ්ඩයක් Edit කරන්න. එක් ශ්‍රේණියක් උපරිම එක් කාණ්ඩයකට පමණක් අයත් වේ. INVISIBLE මඟින් කාණ්ඩය සැඟවිය හැක. DELETE මඟින් භාවිත නොවන කාණ්ඩ ඉවත් කළ හැක. Save කිරීමට පෙර වෙනස්කම් පරීක්ෂා කරන්න.</p>
+<h2 class="font-bold text-lg">ශ්‍රේණි කාණ්ඩ කළමනාකරණය</h2><p class="text-xs text-slate-600">ශ්‍රේණි තෝරා නව කාණ්ඩයක් සාදන්න හෝ පවතින කාණ්ඩයක් Edit කරන්න. එක් ශ්‍රේණියක් උපරිම එක් කාණ්ඩයකට පමණක් අයත් වේ. INVISIBLE මඟින් කාණ්ඩය සැඟවිය හැක. DELETE මඟින් කාණ්ඩය පමණක් ඉවත් කිරීමට හෝ ගුරුවරුන් වෙනත් කාණ්ඩයකට මාරු කිරීමට හැක. Save කිරීමට පෙර වෙනස්කම් පරීක්ෂා කරන්න.</p>
 <div id="gradeGroupPicker" class="flex flex-wrap gap-3"></div><button id="stageGradeGroupBtn" type="button" onclick="stageGradeGroup()" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-bold">+ Create Group</button><button id="cancelGradeGroupEditBtn" type="button" onclick="resetGradeGroupPicker()" class="hidden border rounded-lg px-3 py-2 text-xs">Cancel Edit</button><p id="gradeGroupEditHint" class="text-xs text-indigo-700"></p>
 <div id="gradeGroupPreview" class="space-y-2"></div><p id="gradeGroupImpact" class="text-xs text-amber-800"></p>
 <div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('gradeGroupEditor').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Cancel</button><button id="saveGradeGroupBtn" type="button" onclick="saveGradeGroups()" class="bg-emerald-600 text-white rounded-lg px-3 py-2 text-xs font-bold">Save Groups</button></div></div></div>
+<div id="gradeGroupDeleteDialog" class="hidden fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-center p-4 no-print">
+<div class="bg-white rounded-2xl p-5 w-full max-w-md space-y-4"><h2 class="font-bold text-lg text-red-700">Delete Group</h2><p id="gradeGroupDeleteMessage" class="text-sm text-slate-700"></p>
+<button type="button" id="gradeGroupDeleteOnlyBtn" class="w-full border border-red-300 text-red-700 rounded-lg p-2 font-bold">DELETE ONLY</button><p class="text-xs text-slate-500">Remove the group and its teacher assignments only.</p>
+<select id="gradeGroupTransferTarget" class="w-full border rounded-lg p-2 text-sm"></select><button type="button" id="gradeGroupTransferBtn" class="w-full bg-indigo-600 text-white rounded-lg p-2 font-bold disabled:opacity-40">TRANSFER &amp; DELETE</button>
+<button type="button" id="gradeGroupDeleteCancelBtn" class="w-full border rounded-lg p-2 font-bold">CANCEL</button><p class="text-xs text-slate-500">Changes are applied only after Save Groups.</p></div></div>
 </body>
 </html>
