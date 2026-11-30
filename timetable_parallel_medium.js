@@ -1139,7 +1139,7 @@ function resetSystemData() {
     // 4. CALCULATION HELPERS & NAVIGATION
     // =========================================================================
     function getSectionOfGrade(gradeNum) {
-      const n=cleanGradeNum(gradeNum); return gradeSettings.find(g=>Number(g.grade)===n)?.group || DEFAULT_GRADES.find(g=>g.grade===n)?.group || 'General';
+      const n=cleanGradeNum(gradeNum); const entry=gradeSettings.find(g=>Number(g.grade)===n); return entry?.groupDeleted ? 'Unassigned' : entry?.group || DEFAULT_GRADES.find(g=>g.grade===n)?.group || 'General';
     }
 
 
@@ -9768,7 +9768,7 @@ window.removeTimetableSlot = removeTimetableSlot;
     function renderGradeToggles() {
       const root=document.getElementById('dynamicGradeGroups'); if(!root)return;
       root.replaceChildren();
-      for(const group of currentGradeGroups()) {
+      for(const group of currentGradeGroups().filter(g=>!g.hidden)) {
         const box=document.createElement('div'); box.className='p-3 rounded-xl border bg-slate-50';
         const title=document.createElement('h3'); title.className='font-bold text-xs text-indigo-700 mb-2'; title.textContent='Grades '+group.label; box.append(title);
         const wrap=document.createElement('div'); wrap.className='flex flex-wrap gap-1.5'; box.append(wrap);
@@ -10021,6 +10021,7 @@ function handleSaveTeacher(e) {
       if (!t) return;
 
       document.getElementById("editTeacherId").value = t.id;
+      renderDynamicTeacherSections();
       document.getElementById("newTeacherSchoolNo").value = t.schoolNo || "";
       document.getElementById("newTeacherName").value = t.name || "";
       document.getElementById("newTeacherPhone").value = t.phone || "";
@@ -10055,6 +10056,7 @@ function handleSaveTeacher(e) {
 
     function cancelTeacherEdit() {
       document.getElementById("editTeacherId").value = "";
+      renderDynamicTeacherSections();
       document.getElementById("newTeacherSchoolNo").value = "";
       document.getElementById("newTeacherName").value = "";
       document.getElementById("newTeacherPhone").value = "";
@@ -16988,19 +16990,19 @@ function gradeGroupLabel(grades) {
   return a.length>1 && a.every((n,i)=>n===a[0]+i)?a[0]+'-'+a.at(-1):a.join('+');
 }
 function currentGradeGroups(){
-  const map=new Map(); for(const g of [...gradeSettings].sort((a,b)=>Number(a.grade)-Number(b.grade))){const label=getSectionOfGrade(g.grade); if(!map.has(label))map.set(label,[]);map.get(label).push(Number(g.grade));} return [...map].map(([label,grades])=>({label,grades}));
+  const map=new Map(); for(const g of [...gradeSettings].sort((a,b)=>Number(a.grade)-Number(b.grade))){if(g.groupDeleted)continue;const label=getSectionOfGrade(g.grade); if(!map.has(label))map.set(label,{label,grades:[],hidden:true});const item=map.get(label);item.grades.push(Number(g.grade));item.hidden=item.hidden&&g.groupHidden===true;} return [...map.values()];
 }
 function renderDynamicTeacherSections(){
   const root=document.getElementById('dynamicTeacherSections'); if(!root)return;
-  const old=getSelectedTeacherSections(); const groups=currentGradeGroups();
-  root.replaceChildren(); for(const name of [...groups.map(g=>g.label),'ADMIN','All']){
+  const old=getSelectedTeacherSections(); const editId=document.getElementById('editTeacherId')?.value; const edited=editId?teachers.find(t=>String(t.id)===String(editId)):null; const groups=currentGradeGroups().filter(g=>!g.hidden||edited?.sections?.includes(g.label));
+  root.replaceChildren(); for(const name of ['ADMIN','All',...groups.map(g=>g.label)]){
     const label=document.createElement('label');label.className='flex items-center gap-2 text-xs font-bold';const chk=document.createElement('input');chk.type='checkbox';chk.value=name;chk.className=name==='All'?'tch-sec-chk-all':'tch-sec-chk';chk.checked=old.includes(name);chk.onchange=()=>name==='All'?toggleAllSectionsCheckbox(chk):onTeacherSectionCheckboxesChange(chk);label.append(chk,document.createTextNode(name==='All'?'සියලුම අංශ (All)':name));root.append(label);
   }
 }
-let gradeGroupDraft=[], gradeGroupOriginal='', editingGradeGroup=null;
+let gradeGroupDraft=[], gradeGroupOriginal='', editingGradeGroup=null, hiddenGroupGrades=new Set();
 function openGradeGroupEditor(){
   if(sessionStorage.getItem('activeSystemRole')!=='ADMIN'){alert('Admin only');return;}
-  gradeGroupDraft=currentGradeGroups().map(g=>g.grades.slice());gradeGroupOriginal=JSON.stringify(currentGradeGroups());
+  gradeGroupDraft=currentGradeGroups().map(g=>g.grades.slice());hiddenGroupGrades=new Set(currentGradeGroups().filter(g=>g.hidden).flatMap(g=>g.grades));gradeGroupOriginal=JSON.stringify(currentGradeGroups());
   const root=document.getElementById('gradeGroupPicker');root.replaceChildren();for(const g of [...gradeSettings].sort((a,b)=>a.grade-b.grade)){const l=document.createElement('label');l.className='flex items-center gap-1 text-sm';const c=document.createElement('input');c.type='checkbox';c.value=g.grade;l.append(c,document.createTextNode('G'+g.grade));root.append(l);}resetGradeGroupPicker();renderGradeGroupDraft();document.getElementById('gradeGroupEditor').classList.remove('hidden');
 }
 function resetGradeGroupPicker(){
@@ -17023,24 +17025,45 @@ function stageGradeGroup(){
   const chosen=[...document.querySelectorAll('#gradeGroupPicker input:checked')].map(c=>Number(c.value));
   if(!chosen.length){alert('Select at least one grade');return;}
   gradeGroupDraft=gradeGroupDraft.map(g=>g.filter(n=>!chosen.includes(n))).filter(g=>g.length);
-  gradeGroupDraft.push(chosen);resetGradeGroupPicker();renderGradeGroupDraft();
+  const wasHidden=editingGradeGroup&&editingGradeGroup.every(n=>hiddenGroupGrades.has(n));chosen.forEach(n=>wasHidden?hiddenGroupGrades.add(n):hiddenGroupGrades.delete(n));gradeGroupDraft.push(chosen);resetGradeGroupPicker();renderGradeGroupDraft();
 }
 function gradeGroupMigration(oldGroups,newGroups,sections){
   if(sections.includes('All'))return ['All'];const covered=new Set(oldGroups.filter(g=>sections.includes(g.label)).flatMap(g=>g.grades));
   if(sections.some(s=>s!=='ADMIN'&&!oldGroups.some(g=>g.label===s)))throw Error('Unknown existing teacher section: '+sections.join(', '));
   return [...newGroups.filter(g=>g.grades.some(n=>covered.has(n))).map(g=>g.label),...sections.filter(s=>s==='ADMIN')];
 }
-function draftGradeGroups(){return gradeGroupDraft.map(grades=>({grades:[...grades].sort((a,b)=>a-b),label:gradeGroupLabel(grades)})).sort((a,b)=>a.grades[0]-b.grades[0]);}
-function renderGradeGroupDraft(){const root=document.getElementById('gradeGroupPreview');root.replaceChildren();for(const g of draftGradeGroups()){const el=document.createElement('div');el.className='border rounded-lg p-2 text-sm font-bold flex items-center justify-between gap-2';const label=document.createElement('span');label.textContent='Group '+g.label+' : '+g.grades.map(n=>'G'+n).join(', ');const btn=document.createElement('button');btn.type='button';btn.className='border border-indigo-200 rounded-lg px-3 py-1 text-xs text-indigo-700 bg-indigo-50';btn.textContent='Edit';btn.onclick=()=>editGradeGroup(g.grades);el.append(label,btn);root.append(el);}document.getElementById('gradeGroupImpact').textContent='Existing teachers will be mapped to every new group overlapping their old groups. Merging may expand their section eligibility; review teachers after saving.';}
+function draftGradeGroups(){return gradeGroupDraft.map(grades=>({grades:[...grades].sort((a,b)=>a-b),label:gradeGroupLabel(grades),hidden:grades.every(n=>hiddenGroupGrades.has(n))})).sort((a,b)=>a.grades[0]-b.grades[0]);}
+function gradeGroupDeleteReason(grades){
+  const set=new Set(grades.map(Number));
+  const old=currentGradeGroups().filter(g=>g.grades.some(n=>set.has(n)));
+  if(teachers.some(t=>old.some(g=>(t.sections||[]).includes(g.label))))return 'Teachers are assigned to this group. Reassign them or use INVISIBLE.';
+  if([schoolClasses,curriculumSubjects,gradeMasterSchedule,masterSchedule].some(rows=>(rows||[]).some(r=>set.has(Number(r.grade)))))return 'Existing class, curriculum or timetable data uses these grades. Use INVISIBLE instead.';
+  return '';
+}
+function renderGradeGroupDraft(){
+ const root=document.getElementById('gradeGroupPreview');root.replaceChildren();
+ for(const g of draftGradeGroups()){
+  const el=document.createElement('div');el.className='border rounded-lg p-2 text-sm font-bold flex flex-wrap items-center justify-between gap-2 '+(g.hidden?'bg-slate-100 text-slate-500':'');
+  const label=document.createElement('span');label.textContent='Group '+g.label+' : '+g.grades.map(n=>'G'+n).join(', ')+(g.hidden?' (Invisible)':'');el.append(label);
+  const actions=document.createElement('div');actions.className='flex flex-wrap gap-1';
+  function action(text,cls,fn){const btn=document.createElement('button');btn.type='button';btn.className='border rounded-lg px-2 py-1 text-xs '+cls;btn.textContent=text;btn.onclick=fn;actions.append(btn);}
+  action('EDIT','border-indigo-200 text-indigo-700 bg-indigo-50',()=>editGradeGroup(g.grades));
+  action(g.hidden?'VISIBLE':'INVISIBLE','border-slate-300 text-slate-700 bg-white',()=>{g.grades.forEach(n=>g.hidden?hiddenGroupGrades.delete(n):hiddenGroupGrades.add(n));renderGradeGroupDraft();});
+  action('DELETE','border-red-200 text-red-700 bg-red-50',()=>{const reason=gradeGroupDeleteReason(g.grades);if(reason){alert(reason);return;}if(!confirm('Delete group '+g.label+'? Grades will become unassigned and disabled after Save Groups.'))return;gradeGroupDraft=gradeGroupDraft.filter(x=>gradeGroupLabel(x)!==g.label);g.grades.forEach(n=>hiddenGroupGrades.delete(n));resetGradeGroupPicker();renderGradeGroupDraft();});
+  el.append(actions);root.append(el);
+ }
+ const assigned=new Set(gradeGroupDraft.flat());const unused=gradeSettings.filter(g=>!assigned.has(Number(g.grade))).map(g=>'G'+g.grade);
+ document.getElementById('gradeGroupImpact').textContent='Changes apply only after Save Groups. Invisible groups keep existing assignments. '+(unused.length?'Unassigned grades: '+unused.join(', ')+'. ':'')+'Existing teachers are mapped to overlapping groups when groups change.';
+}
 async function saveGradeGroups(){
   if(sessionStorage.getItem('activeSystemRole')!=='ADMIN')return;
   if(editingGradeGroup){alert('Apply or cancel the current edit before saving.');return;}
   if(JSON.stringify(currentGradeGroups())!==gradeGroupOriginal){alert('Groups changed elsewhere. Reopen editor.');return;}
-  const old=currentGradeGroups(), next=draftGradeGroups();let plans;
+  const old=currentGradeGroups(), next=draftGradeGroups();let plans;const removed=old.flatMap(g=>g.grades).filter(n=>!next.some(x=>x.grades.includes(n)));const reason=removed.length?gradeGroupDeleteReason(removed):'';if(reason){alert(reason);return;}
   try{plans=teachers.map(t=>({t,sections:gradeGroupMigration(old,next,t.sections||['All'])}));}catch(e){alert(e.message);return;}
   if(!confirm('Save new groups? Existing teachers will be mapped to overlapping groups. Review teacher sections afterwards.'))return;
   const btn=document.getElementById('saveGradeGroupBtn');btn.disabled=true;
-  try{for(const g of gradeSettings){g.group=next.find(x=>x.grades.includes(Number(g.grade))).label; if('section' in g)g.section=g.group;}for(const x of plans)x.t.sections=x.sections;window.teachers=teachers;await saveAllToStorage(true);if(teachers.length)syncTeachersToRelief();cancelTeacherEdit();renderDynamicTeacherSections();document.querySelectorAll('.tch-sec-chk').forEach(c=>c.checked=false);document.querySelector('.tch-sec-chk-all').checked=true;refreshAllUI();document.getElementById('gradeGroupEditor').classList.add('hidden');}catch(e){alert('Save failed or not confirmed: '+e.message+' . Local changes may remain; check backup and cloud connection.');}finally{btn.disabled=false;}
+  try{for(const g of gradeSettings){const target=next.find(x=>x.grades.includes(Number(g.grade)));g.groupDeleted=!target;g.groupHidden=!!target?.hidden;g.group=target?.label||'';if(!target)g.enabled=false;if('section' in g)g.section=g.group;}for(const x of plans)x.t.sections=x.sections;window.teachers=teachers;await saveAllToStorage(true);if(teachers.length)syncTeachersToRelief();cancelTeacherEdit();renderDynamicTeacherSections();document.querySelectorAll('.tch-sec-chk').forEach(c=>c.checked=false);document.querySelector('.tch-sec-chk-all').checked=true;refreshAllUI();document.getElementById('gradeGroupEditor').classList.add('hidden');}catch(e){alert('Save failed or not confirmed: '+e.message+' . Local changes may remain; check backup and cloud connection.');}finally{btn.disabled=false;}
 }
 
 // V3 diagnostics: run timetablePerformance.report() in the browser console.

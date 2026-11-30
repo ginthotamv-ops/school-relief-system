@@ -17,6 +17,16 @@
 
   
   <style>
+    /* Teacher registration: compact ID/phone, wider name and subjects. */
+    .teacher-details-grid { grid-template-columns: minmax(0, 1fr); }
+    .teacher-details-grid input, .teacher-details-grid select { min-width: 0; max-width: 100%; }
+    @media (min-width: 640px) {
+      .teacher-details-grid { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr); }
+    }
+    @media (min-width: 1024px) {
+      .teacher-details-grid { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.65fr) minmax(0, 1.05fr) minmax(0, 1.75fr) minmax(0, 1.75fr); }
+    }
+
     @media print {
       body * { visibility: hidden !important; }
       .print-target, .print-target * { visibility: visible !important; }
@@ -1201,23 +1211,26 @@
         
         <form id="teacherForm" onsubmit="handleSaveTeacher(event)" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4 mb-6">
           <input type="hidden" id="editTeacherId" value="">
-          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div>
+          <div class="teacher-details-grid grid gap-3">
+            <div class="min-w-0">
               <label class="text-xs font-bold text-slate-700 block mb-1">පාසල් ගුරු අංකය (වාර්ෂික):</label>
               <input type="text" id="newTeacherSchoolNo" placeholder="උදා: 05 හෝ 124" required class="w-full p-2 border rounded-lg text-xs bg-white font-bold text-indigo-900 border-indigo-200">
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="text-xs font-bold text-slate-600 block mb-1">ගුරු නම:</label>
               <input type="text" id="newTeacherName" placeholder="උදා: කමල් පෙරේරා" required class="w-full p-2 border rounded-lg text-xs bg-white">
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="text-xs font-bold text-slate-600 block mb-1">WhatsApp අංකය:</label>
               <input type="text" id="newTeacherPhone" placeholder="0712345678" class="w-full p-2 border rounded-lg text-xs bg-white">
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="text-xs font-bold text-slate-600 block mb-1">1ST Subject — ප්‍රධාන විෂය:</label>
               <select id="newTeacherSubjectSelect" onchange="populateTeacherSubjectDropdown()" class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
-<label class="text-xs font-bold block mt-2">2ND Subject (Optional)</label><select id="newTeacherSubject2Select" class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
+</div>
+            <div class="min-w-0">
+              <label class="text-xs font-bold text-slate-600 block mb-1">2ND Subject (Optional)</label>
+              <select id="newTeacherSubject2Select" class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
             </div>
           </div>
           <div>
@@ -2536,7 +2549,7 @@
  
 <div id="gradeGroupEditor" class="hidden fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4 no-print">
 <div class="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[90vh] overflow-auto space-y-4">
-<h2 class="font-bold text-lg">ශ්‍රේණි කාණ්ඩ කළමනාකරණය</h2><p class="text-xs text-slate-600">ශ්‍රේණි තෝරා නව කාණ්ඩයක් සාදන්න හෝ පවතින කාණ්ඩයක් Edit කරන්න. එක් ශ්‍රේණියක් එක් කාණ්ඩයකට පමණක් අයත් වේ. Save කිරීමට පෙර වෙනස්කම් පරීක්ෂා කරන්න.</p>
+<h2 class="font-bold text-lg">ශ්‍රේණි කාණ්ඩ කළමනාකරණය</h2><p class="text-xs text-slate-600">ශ්‍රේණි තෝරා නව කාණ්ඩයක් සාදන්න හෝ පවතින කාණ්ඩයක් Edit කරන්න. එක් ශ්‍රේණියක් උපරිම එක් කාණ්ඩයකට පමණක් අයත් වේ. INVISIBLE මඟින් කාණ්ඩය සැඟවිය හැක. DELETE මඟින් භාවිත නොවන කාණ්ඩ ඉවත් කළ හැක. Save කිරීමට පෙර වෙනස්කම් පරීක්ෂා කරන්න.</p>
 <div id="gradeGroupPicker" class="flex flex-wrap gap-3"></div><button id="stageGradeGroupBtn" type="button" onclick="stageGradeGroup()" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-bold">+ Create Group</button><button id="cancelGradeGroupEditBtn" type="button" onclick="resetGradeGroupPicker()" class="hidden border rounded-lg px-3 py-2 text-xs">Cancel Edit</button><p id="gradeGroupEditHint" class="text-xs text-indigo-700"></p>
 <div id="gradeGroupPreview" class="space-y-2"></div><p id="gradeGroupImpact" class="text-xs text-amber-800"></p>
 <div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('gradeGroupEditor').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Cancel</button><button id="saveGradeGroupBtn" type="button" onclick="saveGradeGroups()" class="bg-emerald-600 text-white rounded-lg px-3 py-2 text-xs font-bold">Save Groups</button></div></div></div>
