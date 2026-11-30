@@ -1,3 +1,6 @@
+function teacherSubjectList(t) { return [...new Map([t?.subject || t?.mainSubject, ...advIds(t?.subjects)].filter(Boolean).map(s=>[cleanSubjectKey(s),s])).values()]; }
+function teacherMatchesSubject(t,s) { return teacherSubjectList(t).some(x=>cleanSubjectKey(x)===cleanSubjectKey(s)); }
+function adminOnlyTeacher(t) { return (t.sections||[]).length===1 && t.sections[0]==='ADMIN'; }
 // V3.1: initialize diagnostics before any startup code can save data.
 const v3Metrics = [];
 
@@ -1016,8 +1019,8 @@ function syncTeachersToRelief() {
     id: t.id || t.teacherId || "T-ID",
     name: t.name || t.teacherName || "ගුරු භවතා",
     sections: t.sections || (t.section ? [t.section] : ["All"]),
-    subject: t.subject || t.mainSubject || "",
-    subjects: t.subjects || (t.subject ? [t.subject] : []),
+    subject: teacherSubjectList(t)[0] || "",
+    subjects: teacherSubjectList(t),
     teachingMediums: advMediums(t),
     isActive: t.isActive !== false,
     isExempt: Boolean(t.isExempt),
@@ -1954,7 +1957,7 @@ function populateManualReliefDropdown() {
   const eligible = (isForceOverride
     ? presentTeachers
     : presentTeachers.filter(t => {
-        if (t.isExempt) return false;
+        if (t.isExempt || adminOnlyTeacher(t)) return false;
         const isBusy = typeof isTeacherOccupiedInDayPeriod === 'function'
           ? isTeacherOccupiedInDayPeriod(t.id, targetDayNum, item.period, currentManualReliefIndex)
           : false;
@@ -1977,7 +1980,7 @@ function populateManualReliefDropdown() {
         ? isTeacherOccupiedInDayPeriod(t.id, targetDayNum, item.period, currentManualReliefIndex)
         : false;
 
-      select.innerHTML += `<option value="${t.id}" ${isSelected ? 'selected' : ''}>${formatTeacherLabel(t)} (${t.subject || 'සාමාන්‍ය'}) ${isBusy ? ' - [Busy]' : ' - [Free]'}</option>`;
+      select.innerHTML += `<option value="${t.id}" ${isSelected ? 'selected' : ''}>${formatTeacherLabel(t)} (${advEscape(teacherSubjectList(t).join(" / ") || "සාමාන්‍ය")}) ${isBusy ? ' - [Busy]' : ' - [Free]'}</option>`;
     });
   }
 }
@@ -2018,7 +2021,7 @@ function populateManualReliefDropdown() {
   const eligible = (isForceOverride
     ? presentTeachers
     : presentTeachers.filter(t => {
-        if (t.isExempt) return false;
+        if (t.isExempt || adminOnlyTeacher(t)) return false;
         const isBusy = typeof isTeacherOccupiedInDayPeriod === 'function'
           ? isTeacherOccupiedInDayPeriod(t.id, targetDayNum, item.period, currentManualReliefIndex)
           : false;
@@ -2046,7 +2049,7 @@ function populateManualReliefDropdown() {
       const sNo = typeof getTeacherDisplayNumber === 'function' ? getTeacherDisplayNumber(t) : "";
       const numPrefix = sNo ? `[${sNo}] ` : "";
 
-      select.innerHTML += `<option value="${t.id}" ${isSelected ? 'selected' : ''}>${numPrefix}${t.name} (${t.subject || 'සාමාන්‍ය'}) ${isBusy ? ' - [Busy]' : ' - [Free]'}</option>`;
+      select.innerHTML += `<option value="${t.id}" ${isSelected ? 'selected' : ''}>${numPrefix}${t.name} (${advEscape(teacherSubjectList(t).join(" / ") || "සාමාන්‍ය")}) ${isBusy ? ' - [Busy]' : ' - [Free]'}</option>`;
     });
   }
 }*/
@@ -2075,7 +2078,7 @@ function saveManualReliefSelection() {
     if (getPeriodAbsenceInfo(teacher.id,item.period).isAbsent || (masterSchedule || []).some(s=>normalizeDayNumber(s.day)===normalizeDayNumber(window.activeDay ?? activeDay) && Number(s.period)===Number(item.period) && advHasTeacher(s,teacher.id)) || generatedReliefResults.some((r,i)=>i!==currentManualReliefIndex && Number(r.period)===Number(item.period) && advKey(r.assignedId)===advKey(teacher.id))) {alert('මෙම ගුරුවරයා එම කාලච්ඡේදයේ නිදහස් නැත.');return;}
     item.assignedId = teacher.id;
     item.assignedName = teacher.name;
-    item.assignedSubject = teacher.subject || "සාමාන්‍ය";
+    item.assignedSubject = teacherSubjectList(teacher).join(" / ") || "සාමාන්‍ය";
     item.assignedSections = (teacher.sections || []).join(', ');
     item.status = "Manual Override";
     item.badge = "bg-purple-100 text-purple-800";
@@ -2906,7 +2909,7 @@ function renderIndividualTeacherSchedule() {
     let optionsHtml = '<option value="">-- ගුරුභවතෙකු තෝරන්න --</option>';
     teacherList.forEach(t => {
       if (t) {
-        optionsHtml += `<option value="${t.id}">${t.name || t.id} (${t.subject || 'සාමාන්‍ය'})</option>`;
+        optionsHtml += `<option value="${t.id}">${t.name || t.id} (${advEscape(teacherSubjectList(t).join(" / ") || "සාමාන්‍ය")})</option>`;
       }
     });
     if(select.dataset.v7Options !== optionsHtml){ select.innerHTML = optionsHtml; select.dataset.v7Options=optionsHtml; select.value=previous; }
@@ -6808,8 +6811,8 @@ function openSubjectTeachersModal(arg1, arg2) {
     }
    
     // ගුරු ලැයිස්තු වර්ගීකරණය
-    const primaryTeachers = (teachers || []).filter(t => cleanSubjectKey(t.subject) === targetSubNorm).sort(v7TeacherSort);
-    const sectionTeachers = (teachers || []).filter(t => cleanSubjectKey(t.subject) !== targetSubNorm && (typeof isTeacherInTargetSection === "function" ? isTeacherInTargetSection(t, section) : true));
+    const primaryTeachers = (teachers || []).filter(t => teacherMatchesSubject(t,targetSubNorm)).sort(v7TeacherSort);
+    const sectionTeachers = (teachers || []).filter(t => !teacherMatchesSubject(t,targetSubNorm) && (typeof isTeacherInTargetSection === "function" ? isTeacherInTargetSection(t, section) : true));
     const otherTeachers = (teachers || []).filter(t => !primaryTeachers.some(pt => pt.id === t.id) && !sectionTeachers.some(st => st.id === t.id)).sort(v7TeacherSort);
     sectionTeachers.sort(v7TeacherSort);
 
@@ -9561,11 +9564,11 @@ window.removeTimetableSlot = removeTimetableSlot;
       singleTch.innerHTML = '<option value="">-- ගුරුවරයා තෝරන්න --</option>';
       if (!selectedSubject) return;
 
-      teachers.filter(t => isTeacherInTargetSection(t, section) && t.subject.trim().toLowerCase() === selectedSubject.trim().toLowerCase()).forEach(t => {
+      teachers.filter(t => isTeacherInTargetSection(t, section) && teacherMatchesSubject(t,selectedSubject)).forEach(t => {
         singleTch.innerHTML += `<option value="${t.id}" ${t.id === selectedTeacherId ? 'selected' : ''}>${t.name} (${t.subject})</option>`;
       });
 
-      const otherSectionTeachers = teachers.filter(t => !isTeacherInTargetSection(t, section) && t.subject.trim().toLowerCase() === selectedSubject.trim().toLowerCase());
+      const otherSectionTeachers = teachers.filter(t => !isTeacherInTargetSection(t, section) && teacherMatchesSubject(t,selectedSubject));
       if (otherSectionTeachers.length > 0) {
         let optGroup = document.createElement("optgroup"); optGroup.label = "වෙනත් අංශවල ගුරුවරුන්";
         otherSectionTeachers.forEach(t => { optGroup.innerHTML += `<option value="${t.id}" ${t.id === selectedTeacherId ? 'selected' : ''}>${t.name} (${t.subject}) - [${(t.sections||[]).join(', ')}]</option>`; });
@@ -9941,6 +9944,8 @@ function handleSaveTeacher(e) {
   const name = document.getElementById("newTeacherName").value.trim();
   const phone = document.getElementById("newTeacherPhone").value.trim();
   const subject = document.getElementById("newTeacherSubjectSelect").value;
+  const second = document.getElementById("newTeacherSubject2Select").value;
+  const subjects = [subject,second].filter(Boolean);
   const isAll = document.querySelector(".tch-sec-chk-all").checked;
 
   let sections = [];
@@ -9950,7 +9955,7 @@ function handleSaveTeacher(e) {
   if (!schoolNo) { alert("කරුණාකර පාසල් ගුරු අංකය ඇතුළත් කරන්න."); return; }
   if (!name) { alert("කරුණාකර ගුරු නම ඇතුළත් කරන්න."); return; }
   if (sections.length === 0) { alert("අංශයක් තෝරන්න."); return; }
-  if (!subject) { alert("ප්‍රධාන විෂය තෝරන්න."); return; }
+  if ((!subject && (second || !adminOnlyTeacher({sections}))) || (second && cleanSubjectKey(subject)===cleanSubjectKey(second))) { alert("ප්‍රධාන විෂය තෝරන්න."); return; }
 
   // 🟢 එකම පාසල් ගුරු අංකය වෙනත් ගුරුවරයෙකුට ලබා දී ඇත්නම් නැවැත්වීම
   const duplicateSchoolNo = teachers.find(
@@ -9968,6 +9973,7 @@ function handleSaveTeacher(e) {
       t.name = name;
       t.phone = phone;
       t.subject = subject;
+      t.subjects = subjects;
       t.sections = sections;
     }
     if (Array.isArray(window.schoolTeachers)) {
@@ -9984,6 +9990,7 @@ function handleSaveTeacher(e) {
       name,
       phone,
       subject,
+      subjects,
       sections,
       leaveStatus: "present",
       isExempt: false,
@@ -9991,7 +9998,7 @@ function handleSaveTeacher(e) {
     };
     teachers.push(newTeacherObj);
     if (Array.isArray(window.schoolTeachers) && window.schoolTeachers !== teachers) {
-      window.schoolTeachers.push({ ...newTeacherObj, subjects: [subject] });
+      window.schoolTeachers.push({ ...newTeacherObj, subjects });
     }
     document.getElementById("newTeacherSchoolNo").value = "";
     document.getElementById("newTeacherName").value = "";
@@ -9999,6 +10006,7 @@ function handleSaveTeacher(e) {
   }
 
   window.teachers = teachers;
+  syncTeachersToRelief();
   if (typeof saveAllToStorage === "function") saveAllToStorage();
   if (typeof renderTeachersMasterList === "function") renderTeachersMasterList();
   if (typeof renderGradeToggles === "function") renderGradeToggles();
@@ -10035,7 +10043,11 @@ function handleSaveTeacher(e) {
         subSelect.value = t.subject;
       }
 
-      const btnSave = document.getElementById("btnSaveTeacher");
+      const second = document.getElementById("newTeacherSubject2Select");
+      populateTeacherSubjectDropdown();
+      if(second) second.value = teacherSubjectList(t)[1] || "";
+      document.getElementById("teacherCancelEditBtn").classList.remove("hidden");
+      const btnSave = document.getElementById("teacherSubmitBtn");
       if (btnSave) btnSave.innerHTML = '<i class="fa-solid fa-pen-to-square mr-1"></i> යාවත්කාලීන කරන්න';
     }
 
@@ -10048,6 +10060,8 @@ function handleSaveTeacher(e) {
       document.getElementById("newTeacherPhone").value = "";
       document.getElementById("teacherSubmitBtn").innerHTML = '<i class="fa-solid fa-user-plus"></i> ගුරුවරයා එක් කරන්න';
       document.getElementById("teacherCancelEditBtn").classList.add("hidden");
+      document.getElementById("newTeacherSubjectSelect").value="";
+      document.getElementById("newTeacherSubject2Select").value="";
       populateTeacherSubjectDropdown();
     }
 
@@ -10085,7 +10099,7 @@ function renderTeachersMasterList() {
         <td class="p-2.5 text-center">${displaySchoolNo}</td>
         <td class="p-2.5 font-bold text-slate-800">${t.name}</td>
         <td class="p-2.5 text-slate-600 font-semibold">${t.phone || '-'}</td>
-        <td class="p-2.5">${t.subject}</td>
+        <td class="p-2.5">${advEscape(teacherSubjectList(t).join(" / ") || "—")}</td>
         <td class="p-2.5">${sectionsBadges}</td>
         <td class="p-2.5 font-black ${isCapped ? 'text-amber-600' : 'text-slate-800'}">${load} / 35</td>
         <td class="p-2.5"><label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" ${t.allowOver35 ? 'checked' : ''} onchange="toggleOver35Allowance('${t.id}', this.checked)" class="w-4 h-4 text-indigo-600 rounded"><span class="text-[11px] font-semibold">Over 35 Allow</span></label></td>
@@ -10920,52 +10934,13 @@ function saveAllSchoolNumbersBulk() {
 
     // 3. තෝරාගත් අංශයට පමණක් අදාළ විෂයන් Dropdown එකට පිරවීම
     function populateTeacherSubjectDropdown() {
-      const select = document.getElementById("newTeacherSubjectSelect");
-      if (!select) return;
-
-      const currentVal = select.value;
-      const selectedSections = getSelectedTeacherSections();
-
-      // කිසිදු අංශයක් තෝරා නැතිනම් විෂය තේරීම අවහිර කරයි
-      if (selectedSections.length === 0) {
-        select.innerHTML = '<option value="">-- පළමුව ඉහතින් අංශයක් (Section) තෝරන්න --</option>';
-        select.disabled = true;
-        return;
-      }
-
-      select.disabled = false;
-      select.innerHTML = '<option value="">-- ප්‍රධාන විෂය තෝරන්න --</option>';
-
-      const subjectsSet = new Set();
-
-      // විෂය නිර්දේශයෙන් (curriculumSubjects) අදාළ අංශයේ විෂයන් පමණක් පෙරා ගැනීම
-      if (curriculumSubjects && Array.isArray(curriculumSubjects)) {
-        curriculumSubjects.forEach(cs => {
-          if (cs && cs.subject && String(cs.subject).trim()) {
-            if (isSubjectInSpecificSection(cs, selectedSections)) {
-              subjectsSet.add(String(cs.subject).trim());
-            }
-          }
-        });
-      }
-
-      const sortedSubjects = Array.from(subjectsSet).sort((a, b) => a.localeCompare(b));
-
-      // අදාළ අංශයට විෂයන් නැතිනම්
-      if (sortedSubjects.length === 0) {
-        const secLabel = selectedSections.join(", ");
-        select.innerHTML = `<option value="">⚠️ [${secLabel}] අංශයට අදාළ විෂයන් විෂය නිර්දේශයේ හමු නොවීය</option>`;
-        return;
-      }
-
-      // පෙරහන් වූ විෂයන් Dropdown එකට එක් කිරීම
-      sortedSubjects.forEach(sub => {
-        const opt = document.createElement("option");
-        opt.value = sub;
-        opt.textContent = sub;
-        if (sub === currentVal) opt.selected = true;
-        select.appendChild(opt);
-      });
+      const first=document.getElementById('newTeacherSubjectSelect'), second=document.getElementById('newTeacherSubject2Select'); if(!first||!second)return;
+      const sections=getSelectedTeacherSections(), a=first.value,b=second.value;
+      const options=[...new Set((curriculumSubjects||[]).filter(c=>isSubjectInSpecificSection(c,sections)).map(c=>c.subject).filter(Boolean))].sort(v7Collator.compare);
+      first.replaceChildren(new Option('-- 1ST Subject --',''),...options.map(s=>new Option(s,s))); first.value=options.includes(a)?a:'';
+      const rest=options.filter(s=>cleanSubjectKey(s)!==cleanSubjectKey(first.value));
+      second.replaceChildren(new Option('None — Optional',''),...rest.map(s=>new Option(s,s))); second.value=rest.includes(b)&&first.value?b:'';
+      first.disabled=!options.length; second.disabled=!first.value;
     }
 
     // 4. "සියල්ල (All)" Checkbox වෙනස් වන විට
@@ -11314,7 +11289,7 @@ function v32ClassHasRefs(c){return masterSchedule.some(s=>advClass(s.classId)===
       // 3. ගුරු ලැයිස්තුවේ (Teachers) මෙම විෂය උගන්වන ගුරුවරුන්
       teachers.forEach(t => {
         const tSub = String(t.subject || "").trim().toLowerCase();
-        const isSubMatch = (tSub === targetSub) || (tSub && targetSub && (tSub.includes(targetSub) || targetSub.includes(tSub)));
+        const isSubMatch = teacherMatchesSubject(t,targetSub) || (tSub && targetSub && (tSub.includes(targetSub) || targetSub.includes(tSub)));
         const inSec = typeof isTeacherInTargetSection === "function" ? isTeacherInTargetSection(t, section) : true;
 
         if (isSubMatch && inSec) {
@@ -12996,13 +12971,13 @@ function handleDeleteCurriculum(id) {
 
       const primaryMatch = availableTeachers.filter(t => {
         const inSec = typeof isTeacherInTargetSection === "function" ? isTeacherInTargetSection(t, section) : true;
-        const subMatch = t.subject && String(t.subject).trim().toLowerCase() === targetSub;
+        const subMatch = teacherMatchesSubject(t,targetSub);
         return inSec && subMatch;
       });
 
       const sectionOthers = availableTeachers.filter(t => {
         const inSec = typeof isTeacherInTargetSection === "function" ? isTeacherInTargetSection(t, section) : true;
-        const subMatch = t.subject && String(t.subject).trim().toLowerCase() === targetSub;
+        const subMatch = teacherMatchesSubject(t,targetSub);
         return inSec && !subMatch;
       });
 
@@ -13437,6 +13412,7 @@ function v3BuildPayload() {
       name: t.name || "",
       phone: t.phone || "",
       subject: t.subject || "",
+      subjects: teacherSubjectList(t),
       sections: t.sections || ["All"],
       teachingMediums: advMediums(t),
       leaveStatus: t.leaveStatus || "present",
@@ -14312,7 +14288,7 @@ function onGroupModalSubjectChange() {
   groupSelect.value = activeGroup;
 
   // එම විෂයට සුදුසු ගුරුවරයා ස්වයංක්‍රීයව හඳුනාගැනීම (Auto-Link Teacher)
-  const defaultTeacher = (teachers || []).find(t => cleanSubjectKey(t.subject) === subKey);
+  const defaultTeacher = (teachers || []).find(t => teacherMatchesSubject(t,subKey));
 
   // අදාළ ශ්‍රේණියේ පන්ති ලැයිස්තුව පෙන්වීම
   const classesOfGrade = (schoolClasses || []).filter(c => cleanGradeNum(c.grade) === grade);
@@ -15127,6 +15103,7 @@ const targetDayNum = normalizeDayNumber(window.activeDay ?? (typeof activeDay !=
       name: t.name,
       phone: t.phone,
       subject: t.subject || "සාමාන්‍ය",
+      subjects: teacherSubjectList(t),
       sections: t.sections || ["All"],
       isExempt: !!t.isExempt,
       currentDayLoad: workload.daily(t.id, targetDayNum),
@@ -15227,7 +15204,7 @@ const targetDayNum = normalizeDayNumber(window.activeDay ?? (typeof activeDay !=
 
     let candidates = Object.keys(loadMap).filter(key => {
       const c = loadMap[key];
-      if (!advCanTeachMedium(c.rawId,unit.medium)) return false;
+      if (adminOnlyTeacher(c) || !advCanTeachMedium(c.rawId,unit.medium)) return false;
       if (key === String(unit.absentTeacherId).trim().toLowerCase()) return false;
       const absence = getPeriodAbsenceInfo(key, unit.period);
       if (absence.isAbsent) return false;
@@ -15239,10 +15216,10 @@ const targetDayNum = normalizeDayNumber(window.activeDay ?? (typeof activeDay !=
     let sameSectionCand = candidates.filter(k => isTargetSec(loadMap[k], unit.section));
     let otherSectionCand = candidates.filter(k => !isTargetSec(loadMap[k], unit.section));
 
-    let tier1 = sameSectionCand.filter(k => (loadMap[k].subject || '').trim().toLowerCase() === cleanSub);
-    let tier2 = sameSectionCand.filter(k => (loadMap[k].subject || '').trim().toLowerCase() !== cleanSub);
-    let tier3 = otherSectionCand.filter(k => (loadMap[k].subject || '').trim().toLowerCase() === cleanSub);
-    let tier4 = otherSectionCand.filter(k => (loadMap[k].subject || '').trim().toLowerCase() !== cleanSub);
+    let tier1 = sameSectionCand.filter(k => teacherMatchesSubject(loadMap[k],cleanSub));
+    let tier2 = sameSectionCand.filter(k => !teacherMatchesSubject(loadMap[k],cleanSub));
+    let tier3 = otherSectionCand.filter(k => teacherMatchesSubject(loadMap[k],cleanSub));
+    let tier4 = otherSectionCand.filter(k => !teacherMatchesSubject(loadMap[k],cleanSub));
 
     const sortByLoad = (arr) => arr.sort((a, b) => loadMap[a].currentDayLoad - loadMap[b].currentDayLoad);
 
@@ -15264,7 +15241,7 @@ const targetDayNum = normalizeDayNumber(window.activeDay ?? (typeof activeDay !=
         absentTeacherName: `${unit.absentTeacherName} (${unit.reason})`,
         assignedId: loadMap[assignedId].rawId,
         assignedName: loadMap[assignedId].name,
-        assignedSubject: loadMap[assignedId].subject,
+        assignedSubject: teacherSubjectList(loadMap[assignedId]).find(s=>cleanSubjectKey(s)===cleanSubjectKey(cleanSub)) || teacherSubjectList(loadMap[assignedId]).join(" / "),
         assignedSections: (loadMap[assignedId].sections || []).join(', '),
         status: note,
         badge: badge,
@@ -17016,7 +16993,7 @@ function currentGradeGroups(){
 function renderDynamicTeacherSections(){
   const root=document.getElementById('dynamicTeacherSections'); if(!root)return;
   const old=getSelectedTeacherSections(); const groups=currentGradeGroups();
-  root.replaceChildren(); for(const name of [...groups.map(g=>g.label),'All']){
+  root.replaceChildren(); for(const name of [...groups.map(g=>g.label),'ADMIN','All']){
     const label=document.createElement('label');label.className='flex items-center gap-2 text-xs font-bold';const chk=document.createElement('input');chk.type='checkbox';chk.value=name;chk.className=name==='All'?'tch-sec-chk-all':'tch-sec-chk';chk.checked=old.includes(name);chk.onchange=()=>name==='All'?toggleAllSectionsCheckbox(chk):onTeacherSectionCheckboxesChange(chk);label.append(chk,document.createTextNode(name==='All'?'සියලුම අංශ (All)':name));root.append(label);
   }
 }
@@ -17050,8 +17027,8 @@ function stageGradeGroup(){
 }
 function gradeGroupMigration(oldGroups,newGroups,sections){
   if(sections.includes('All'))return ['All'];const covered=new Set(oldGroups.filter(g=>sections.includes(g.label)).flatMap(g=>g.grades));
-  if(sections.some(s=>!oldGroups.some(g=>g.label===s)))throw Error('Unknown existing teacher section: '+sections.join(', '));
-  return newGroups.filter(g=>g.grades.some(n=>covered.has(n))).map(g=>g.label);
+  if(sections.some(s=>s!=='ADMIN'&&!oldGroups.some(g=>g.label===s)))throw Error('Unknown existing teacher section: '+sections.join(', '));
+  return [...newGroups.filter(g=>g.grades.some(n=>covered.has(n))).map(g=>g.label),...sections.filter(s=>s==='ADMIN')];
 }
 function draftGradeGroups(){return gradeGroupDraft.map(grades=>({grades:[...grades].sort((a,b)=>a-b),label:gradeGroupLabel(grades)})).sort((a,b)=>a.grades[0]-b.grades[0]);}
 function renderGradeGroupDraft(){const root=document.getElementById('gradeGroupPreview');root.replaceChildren();for(const g of draftGradeGroups()){const el=document.createElement('div');el.className='border rounded-lg p-2 text-sm font-bold flex items-center justify-between gap-2';const label=document.createElement('span');label.textContent='Group '+g.label+' : '+g.grades.map(n=>'G'+n).join(', ');const btn=document.createElement('button');btn.type='button';btn.className='border border-indigo-200 rounded-lg px-3 py-1 text-xs text-indigo-700 bg-indigo-50';btn.textContent='Edit';btn.onclick=()=>editGradeGroup(g.grades);el.append(label,btn);root.append(el);}document.getElementById('gradeGroupImpact').textContent='Existing teachers will be mapped to every new group overlapping their old groups. Merging may expand their section eligibility; review teachers after saving.';}

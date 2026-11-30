@@ -1215,8 +1215,9 @@
               <input type="text" id="newTeacherPhone" placeholder="0712345678" class="w-full p-2 border rounded-lg text-xs bg-white">
             </div>
             <div>
-              <label class="text-xs font-bold text-slate-600 block mb-1">ප්‍රධාන විෂය:</label>
-              <select id="newTeacherSubjectSelect" required class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
+              <label class="text-xs font-bold text-slate-600 block mb-1">1ST Subject — ප්‍රධාන විෂය:</label>
+              <select id="newTeacherSubjectSelect" onchange="populateTeacherSubjectDropdown()" class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
+<label class="text-xs font-bold block mt-2">2ND Subject (Optional)</label><select id="newTeacherSubject2Select" class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
             </div>
           </div>
           <div>
@@ -1238,7 +1239,7 @@
             <thead class="bg-slate-100 text-slate-700 font-bold border-b">
               <tr>
                 <th class="p-2.5">අංකය</th><th class="p-2.5">ගුරුවරයාගේ නම</th><th class="p-2.5">WhatsApp</th>
-                <th class="p-2.5">ප්‍රධාන විෂය</th><th class="p-2.5">අයත් අංශ</th><th class="p-2.5">සතිපතා කාලච්ඡේද</th>
+                <th class="p-2.5">1ST / 2ND Subject</th><th class="p-2.5">අයත් අංශ</th><th class="p-2.5">සතිපතා කාලච්ඡේද</th>
                 <th class="p-2.5">35+ Override</th><th class="p-2.5">Relief Exempt</th><th class="p-2.5 text-center">ක්‍රියාමාර්ග</th>
               </tr>
             </thead>
@@ -2434,7 +2435,7 @@
             <tr>
               <th class="p-2.5 w-16 text-center">ID</th>
               <th class="p-2.5">ගුරුවරයාගේ නම</th>
-              <th class="p-2.5">ප්‍රධාන විෂය</th>
+              <th class="p-2.5">1ST / 2ND Subject</th>
               <th class="p-2.5 w-40 text-center">පාසල් ගුරු අංකය (New)</th>
             </tr>
           </thead>
@@ -2528,7 +2529,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=autofill-fast-v6.1-20261130"></script>
+  <script src="timetable_parallel_medium.js?v=dual-subject-admin-v1"></script>
 
   
  
