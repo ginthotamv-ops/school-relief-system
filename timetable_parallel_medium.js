@@ -34,7 +34,7 @@ function coreBuildRow(row,cls,cs) {
   details.querySelector('summary').title='Advanced teaching days'; row.appendChild(details);
 }
 function corePrepareAssignments(cs,rows) {
-  const plans=[];const key=cleanSubjectKey(cs.subject);
+  const plans=[];const updates=[];const key=cleanSubjectKey(cs.subject);
   for(const row of rows){
     if(!row.dataset.coreManaged)continue;
     const first=row.querySelector('.sub-teacher-assign-select'), cls=advClass(first.dataset.classIdentifier);if(!cls)continue;
@@ -56,7 +56,17 @@ function corePrepareAssignments(cs,rows) {
     }
     const old=advRule(cls,cs.subject);
     const slots=(masterSchedule||[]).filter(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===key || Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===key)));
-    if(slots.some(s=>{const wanted=excluded?[]:rule?.mode==='DAY_BASED'?dayTeachers[normalizeDayNumber(s.day)]:ids;const item=Object.values(s.basketItems||{}).find(b=>cleanSubjectKey(b.subject)===key);return advSlotIds(item||s).map(advKey).sort().join('|')!==wanted.map(advKey).sort().join('|');}))throw Error(cls.name+': remove existing subject periods before changing teachers/days.');
+    for(const slot of slots){
+      const items=Object.values(slot.basketItems||{});
+      const targets=items.length?items.filter(b=>cleanSubjectKey(b.subject)===key):[slot];
+      const wanted=excluded?[]:rule?.mode==='DAY_BASED'?dayTeachers[normalizeDayNumber(slot.day)]:ids;
+      for(const target of targets){
+        if(advSlotIds(target).map(advKey).sort().join('|')===wanted.map(advKey).sort().join('|'))continue;
+        if(!wanted.length)throw Error(cls.name+': existing periods require at least one assigned teacher.');
+        if(advSlotGroups(slot).length)throw Error(cls.name+': use the parallel medium editor.');
+        updates.push({slot,target,wanted});
+      }
+    }
     plans.push({cls,rule,first,excluded});
   }
   const groupSignatures=new Map();
@@ -67,6 +77,31 @@ function corePrepareAssignments(cs,rows) {
     if(groupSignatures.has(group)&&groupSignatures.get(group)!==signature)throw Error('Group teachers/days differ. Re-select the group to sync all teachers.');
     groupSignatures.set(group,signature);
   }
+  // Validate the entire proposed timetable before changing any live records.
+  const proposed=new Map();
+  for(const u of updates){
+    if(!proposed.has(u.slot))proposed.set(u.slot,JSON.parse(JSON.stringify(u.slot)));
+    const copy=proposed.get(u.slot);
+    const target=u.target===u.slot?copy:Object.values(copy.basketItems)[Object.values(u.slot.basketItems).indexOf(u.target)];
+    target.teacherId=u.wanted[0];target.teacherIds=[...u.wanted];
+  }
+  const schedule=(masterSchedule||[]).map(slot=>proposed.get(slot)||slot);
+  for(const [original,slot] of proposed){
+    const changed=updates.filter(u=>u.slot===original);
+    const items=Object.values(slot.basketItems||{});
+    const ids=advSlotIds(slot).map(advKey);
+    if(items.flatMap(advSlotIds).length!==ids.length)throw Error(slot.classId+': teacher conflict within basket.');
+    for(const other of schedule){
+      if(other===slot||normalizeDayNumber(other.day)!==normalizeDayNumber(slot.day)||Number(other.period)!==Number(slot.period))continue;
+      const common=ids.filter(id=>advHasTeacher(other,id));
+      if(!common.length)continue;
+      const sameGroup=isLegitimateSameGroupSession(slot,other);
+      const otherItems=Object.values(other.basketItems||{});
+      const subjects=(s,id)=> (Object.values(s.basketItems||{}).length?Object.values(s.basketItems):[s]).filter(b=>advHasTeacher(b,id)).map(b=>cleanSubjectKey(b.subject));
+      if(!sameGroup||common.some(id=>!subjects(slot,id).some(sub=>subjects(other,id).includes(sub))))throw Error(slot.classId+' / '+other.classId+': teacher clash on '+slot.day+' period '+slot.period+'. No changes saved.');
+    }
+  }
+  for(const u of updates){u.target.teacherId=u.wanted[0];u.target.teacherIds=[...u.wanted];}
   for(const x of plans){x.cls.advancedTeacherRules ||= {};if(x.rule){x.rule.coreTeacherIds=Object.fromEntries(advIds(x.rule.coreTeacherIds).map((id,i)=>['t'+i,id]));x.cls.advancedTeacherRules[key]=x.rule;}else delete x.cls.advancedTeacherRules[key];if(!advIds(x.first.value).length)x.first.value='NONE';}
 }
 
@@ -11639,6 +11674,8 @@ async function saveSubjectTeachersAssignmentV2() {
   if (typeof renderCurriculumTable === "function") renderCurriculumTable();
   if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
   if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
+  if (typeof renderGradeMasterGrid === "function") renderGradeMasterGrid();
+  if (typeof renderGradeTimetableGrid === "function") renderGradeTimetableGrid();
 
   const modal = document.getElementById("subjectTeachersModal");
   if (modal) modal.classList.add("hidden");
