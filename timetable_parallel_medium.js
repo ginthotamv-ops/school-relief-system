@@ -9835,7 +9835,8 @@ window.removeTimetableSlot = removeTimetableSlot;
       tbody.innerHTML = "";
       const rows = [];
 
-      schoolClasses.slice().sort(v7ClassSort).forEach(c => {
+      const gradeFilter = v7FilterOptions("classManagementGrade", classContactGrades().map(g=>[String(g),"Grade "+g]));
+      schoolClasses.filter(c=>!gradeFilter || Number(c.grade)===Number(gradeFilter)).sort(v7ClassSort).forEach(c => {
         const teacher = teachers.find(t => t.id === c.classTeacherId);
         rows.push(`
           <tr class="border-b hover:bg-slate-50">
@@ -9858,8 +9859,8 @@ window.removeTimetableSlot = removeTimetableSlot;
           </tr>
         `);
       });
-      tbody.innerHTML = rows.join("");
-      populateClassTeacherSelect();
+      tbody.innerHTML = rows.join("") || '<tr><td colspan="6" class="p-4 text-center text-slate-500">No classes</td></tr>';
+      populateClassTeacherSelect(document.getElementById("editClassId")?.value || null);
     }
 
     function toggleSecondClassAllowance(classId, allowed) {
@@ -17163,3 +17164,50 @@ async function saveTeacherSectionsManager(){
   }catch(e){closeTeacherSectionsManager();try{syncTeachersToRelief();refreshAllUI();}catch(_){}alert('Save or refresh not confirmed: '+e.message+'. Local changes may remain. Check cloud connection and reopen the editor.');}
   finally{save.disabled=cancel.disabled=false;}
 }
+
+// Class management: independent grade filter, PDF and user-controlled WhatsApp queue.
+function classContactGrades(){return [...new Set([...gradeSettings.map(g=>Number(g.grade)),...schoolClasses.map(c=>Number(c.grade))].filter(Number.isFinite))].sort((a,b)=>a-b);}
+async function downloadClassTeacherPDF(all){
+  const grade=all?'':document.getElementById('classManagementGrade').value;
+  const rows=schoolClasses.filter(c=>!grade||Number(c.grade)===Number(grade)).slice().sort(v7ClassSort);
+  if(!rows.length){alert('No classes to export.');return;}
+  if(typeof html2pdf!=='function'){alert('PDF library unavailable. Check internet connection.');return;}
+  const root=document.createElement('div');root.style.cssText='width:190mm;background:white;color:#172033;font-family:"Noto Sans Sinhala",sans-serif;font-size:11px;';
+  for(let offset=0;offset<rows.length;offset+=22){
+    const page=document.createElement('div'); if(offset)page.style.breakBefore='page';
+    const heading=document.createElement('h2');heading.style.cssText='font-size:18px;font-weight:700;margin:0 0 8px;text-align:center';heading.textContent='පන්ති සහ පන්තිභාර ගුරුවරුන්';page.append(heading);
+    const sub=document.createElement('p');sub.style.cssText='text-align:center;margin-bottom:12px';sub.textContent=(grade?'Grade '+grade:'සියලු ශ්‍රේණි')+' | '+new Date().toLocaleDateString('en-GB')+' | '+(Math.floor(offset/22)+1)+' / '+Math.ceil(rows.length/22);page.append(sub);
+    const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;table-layout:fixed';
+    const add=(values,head=false)=>{const tr=document.createElement('tr');tr.style.breakInside='avoid';values.forEach((v,i)=>{const td=document.createElement(head?'th':'td');td.style.cssText='border:1px solid #cbd5e1;padding:7px;overflow-wrap:anywhere;text-align:left;'+(head?'background:#e2e8f0;font-weight:700;':'');td.style.width=['8%','18%','14%','16%','44%'][i];td.textContent=v;tr.append(td);});table.append(tr);};
+    add(['#','පන්තිය','ශ්‍රේණිය','ගුරු අංකය','පන්තිභාර ගුරුවරයා'],true);
+    rows.slice(offset,offset+22).forEach((c,i)=>{const t=teachers.find(t=>String(t.id)===String(c.classTeacherId));add([offset+i+1,c.name,c.grade,t?.schoolNo||'—',t?.name||'පත් කර නොමැත']);});page.append(table);root.append(page);
+  }
+  const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;z-index:-1;pointer-events:none;background:white';host.append(root);document.body.append(host);
+  try{if(document.fonts)await document.fonts.ready;await html2pdf().set({margin:10,filename:'Class_Teachers_'+(grade?'Grade_'+grade:'All')+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr']}}).from(root).save();}catch(e){console.error(e);alert('PDF export failed.');}finally{host.remove();}
+}
+let classWaQueue=[];let classWaOpened=new Set();
+function classWaRecipients(scope,grade,individual){
+  if(scope==='school')return teachers.slice().sort(v7TeacherSort);
+  if(scope==='individual')return teachers.filter(t=>String(t.id)===individual);
+  const cs=schoolClasses.filter(c=>scope==='masters'||Number(c.grade)===Number(grade));
+  const ids=new Set(cs.map(c=>String(c.classTeacherId||'')));
+  if(scope==='grade'){
+    for(const c of cs)for(const sub of curriculumSubjects.filter(s=>Number(s.grade)===Number(grade))){for(const id of [...advIds(getAssignedTeacherIdForClass(c,sub.subject)),...advRuleIds(advRule(c,sub.subject))])ids.add(String(id));}
+    for(const slot of masterSchedule)if(cs.some(c=>advClass(slot.classId)===c))for(const item of extractSlotTeachers(slot))ids.add(String(item.teacherId));
+  }
+  return teachers.filter(t=>ids.has(String(t.id))).sort(v7TeacherSort);
+}
+function openClassWhatsApp(){
+  const g=document.getElementById('classWaGrade'),t=document.getElementById('classWaTeacher');g.replaceChildren(...classContactGrades().map(x=>new Option('Grade '+x,x)));t.replaceChildren(new Option('Select teacher',''),...teachers.slice().sort(v7TeacherSort).map(x=>new Option((x.schoolNo?x.schoolNo+' · ':'')+x.name,x.id)));
+  const selected=document.getElementById('classManagementGrade').value; if(selected)g.value=selected;
+  document.getElementById('classWaScope').value=selected?'grade':'school';document.getElementById('classWaMessage').value='';refreshClassWhatsApp();document.getElementById('classWhatsAppModal').classList.remove('hidden');
+}
+function refreshClassWhatsApp(){
+  const scope=document.getElementById('classWaScope').value,g=document.getElementById('classWaGrade'),t=document.getElementById('classWaTeacher');g.classList.toggle('hidden',scope!=='grade');t.classList.toggle('hidden',scope!=='individual');
+  classWaOpened=new Set();const seen=new Set();let missing=0,duplicates=0;classWaQueue=[];
+  for(const teacher of classWaRecipients(scope,g.value,t.value)){let phone=formatPhoneForWhatsApp(String(teacher.phone||''));if(/^7\d{8}$/.test(phone))phone='94'+phone;if(!/^947\d{8}$/.test(phone)&&!/^\d{10,15}$/.test(phone)){missing++;continue;}if(seen.has(phone)){duplicates++;continue;}seen.add(phone);classWaQueue.push({name:teacher.name,phone});}
+  document.getElementById('classWaStatus').dataset.summary=classWaQueue.length+' unique numbers | '+missing+' missing/invalid | '+duplicates+' duplicates skipped';renderClassWhatsAppQueue();
+}
+function renderClassWhatsAppQueue(){const list=document.getElementById('classWaList');list.replaceChildren();classWaQueue.forEach((item,i)=>{const row=document.createElement('div');row.className='flex items-center justify-between gap-2 py-2 text-xs';const name=document.createElement('span');name.textContent=item.name+' · +'+item.phone+(classWaOpened.has(i)?' · Opened':'');const b=document.createElement('button');b.type='button';b.className='border rounded px-2 py-1 text-emerald-700';b.textContent=classWaOpened.has(i)?'Reopen':'Open';b.onclick=()=>openClassWhatsAppItem(i);row.append(name,b);list.append(row);});const status=document.getElementById('classWaStatus');status.textContent=status.dataset.summary+' | '+classWaOpened.size+' opened (not confirmed sent)';}
+function openClassWhatsAppItem(i){const message=document.getElementById('classWaMessage').value.trim(),item=classWaQueue[i];if(!message){alert('පණිවිඩයක් ඇතුළත් කරන්න.');return;}if(!item)return;const w=window.open('about:blank','_blank');if(!w){alert('Allow pop-ups to open WhatsApp.');return;}w.opener=null;w.location.href='https://wa.me/'+item.phone+'?text='+encodeURIComponent(message);classWaOpened.add(i);renderClassWhatsAppQueue();}
+function openNextClassWhatsApp(){const i=classWaQueue.findIndex((_,i)=>!classWaOpened.has(i));if(i<0){alert('No remaining chats to open.');return;}openClassWhatsAppItem(i);}

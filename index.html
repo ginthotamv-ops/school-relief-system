@@ -1158,6 +1158,12 @@
               </button>
             </div>
           </form>
+          <div class="my-3 flex flex-wrap items-end gap-3 p-3 rounded-xl border bg-slate-50">
+            <label class="text-xs font-bold">ශ්‍රේණිය තෝරන්න<select id="classManagementGrade" data-all="සියලු ශ්‍රේණි" onchange="renderClassesList()" class="block border rounded-lg p-2 mt-1 bg-white min-w-[150px]"><option value="">සියලු ශ්‍රේණි</option></select></label>
+            <button type="button" onclick="downloadClassTeacherPDF(false)" class="bg-indigo-700 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – තෝරාගත් ශ්‍රේණිය</button>
+            <button type="button" onclick="downloadClassTeacherPDF(true)" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – සියලු පන්තිභාර ගුරුවරුන්</button>
+            <button type="button" onclick="openClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold"><i class="fa-brands fa-whatsapp"></i> WhatsApp Message</button>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead class="bg-slate-100 text-slate-700 font-bold border-b">
@@ -2543,7 +2549,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=group-delete-transfer-v2"></script>
+  <script src="timetable_parallel_medium.js?v=class-contact-v1"></script>
 
   
  
@@ -2567,5 +2573,16 @@
 <p id="teacherSectionsStatus" class="text-xs text-slate-600" aria-live="polite"></p>
 <div class="flex justify-end gap-2"><button id="teacherSectionsCancel" type="button" onclick="closeTeacherSectionsManager()" class="border rounded-lg px-4 py-2 text-xs">Cancel</button><button id="teacherSectionsSave" type="button" onclick="saveTeacherSectionsManager()" class="bg-teal-700 text-white rounded-lg px-4 py-2 text-xs font-bold">Save Sections</button></div>
 </div></div>
+<div id="classWhatsAppModal" class="hidden fixed inset-0 z-[130] bg-slate-900/60 flex items-center justify-center p-4 no-print">
+<div role="dialog" aria-modal="true" aria-labelledby="classWhatsAppTitle" class="bg-white rounded-2xl p-5 w-full max-w-2xl max-h-[90vh] overflow-auto space-y-3">
+<h2 id="classWhatsAppTitle" class="font-bold text-lg">WhatsApp පණිවිඩ යැවීම</h2>
+<label class="block text-xs font-bold">ලබන්නන්<select id="classWaScope" onchange="refreshClassWhatsApp()" class="block w-full border rounded-lg p-2 mt-1"><option value="school">මුළු පාසලේ සියලු ගුරුවරුන්</option><option value="grade">ශ්‍රේණියේ ගුරුවරුන්</option><option value="masters">සියලු පන්තිභාර ගුරුවරුන්</option><option value="individual">එක් ගුරුවරයෙක්</option></select></label>
+<select aria-label="ශ්‍රේණිය" id="classWaGrade" onchange="refreshClassWhatsApp()" class="hidden w-full border rounded-lg p-2"></select>
+<select aria-label="ගුරුවරයා" id="classWaTeacher" onchange="refreshClassWhatsApp()" class="hidden w-full border rounded-lg p-2"></select>
+<p class="text-xs text-slate-500">ශ්‍රේණිය සඳහා පන්තිභාර සහ විෂය/කාලසටහන් අනුව පත් කළ ගුරුවරුන් ඇතුළත් වේ.</p>
+<label class="block text-xs font-bold">පණිවිඩය<textarea id="classWaMessage" rows="5" class="block w-full border rounded-lg p-2 mt-1" placeholder="පණිවිඩය ලියන්න..."></textarea></label>
+<p id="classWaStatus" class="text-xs font-semibold" aria-live="polite"></p><div id="classWaList" class="max-h-48 overflow-auto divide-y"></div>
+<p class="text-xs text-slate-500">WhatsApp තුළ Send ඔබන්න. මෙම පද්ධතියට පණිවිඩය යැවූ බව ස්වයංක්‍රීයව තහවුරු කළ නොහැක.</p>
+<div class="flex flex-wrap justify-end gap-2"><button type="button" onclick="document.getElementById('classWhatsAppModal').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Close</button><button type="button" onclick="openNextClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold">Open Next WhatsApp</button></div></div></div>
 </body>
 </html>
