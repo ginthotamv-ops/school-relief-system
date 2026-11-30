@@ -90,7 +90,7 @@ function corePrepareAssignments(cs,rows) {
     const changed=updates.filter(u=>u.slot===original);
     const items=Object.values(slot.basketItems||{});
     const ids=advSlotIds(slot).map(advKey);
-    if(items.flatMap(advSlotIds).length!==ids.length)throw Error(slot.classId+': teacher conflict within basket.');
+    if(items.length && items.flatMap(advSlotIds).length!==ids.length)throw Error(slot.classId+': teacher conflict within basket.');
     for(const other of schedule){
       if(other===slot||normalizeDayNumber(other.day)!==normalizeDayNumber(slot.day)||Number(other.period)!==Number(slot.period))continue;
       const common=ids.filter(id=>advHasTeacher(other,id));
