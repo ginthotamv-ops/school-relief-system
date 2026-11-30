@@ -11902,192 +11902,108 @@ function saveSubjectTeachersAssignment() { return saveSubjectTeachersAssignmentV
     }
 
     // 2. තෝරාගත් ශ්‍රේණියේ සියලු පැවරීම් ඉවත් කිරීම
-    function executeClearByGrade() {
-      const gradeSelect = document.getElementById("clearByGradeSelect");
-      const grade = gradeSelect ? cleanGradeNum(gradeSelect.value) : 0;
-
-      if (!grade) {
-        alert("කරුණාකර ශ්‍රේණියක් තෝරන්න.");
-        return;
-      }
-
-      const confirmed = confirm(`Grade ${grade} ට අදාළ සියලුම පන්තිවල විෂය ගුරු පැවරුම් ඉවත් කිරීමට අවශ්‍ය බව තහවුරු කරන්නද?`);
-      if (!confirmed) return;
-
-      const targetClasses = (schoolClasses || []).filter(c => cleanGradeNum(c.grade) === grade);
-      const targetClassIds = new Set(targetClasses.map(c => String(c.id || c.name).trim()));
-
-      // A. schoolClasses තුළින් subjectTeachers ඉවත් කිරීම
-      targetClasses.forEach(cls => {
-        cls.subjectTeachers = {};
-        cls.advancedTeacherRules = {};
-      });
-
-      // B. classSubjectAllocations සහ LocalStorage backup පිරිසිදු කිරීම
-      let localBackup = {};
-      try {
-        localBackup = JSON.parse(localStorage.getItem("sch_permanent_allocations_v1") || "{}");
-      } catch (e) { localBackup = {}; }
-
-      Object.keys(window.classSubjectAllocations || {}).forEach(key => {
-        const classPart = key.split("___")[0];
-        if (targetClassIds.has(classPart)) {
-          delete window.classSubjectAllocations[key];
-        }
-      });
-
-      Object.keys(localBackup).forEach(key => {
-        const classPart = key.split("___")[0];
-        if (targetClassIds.has(classPart)) {
-          delete localBackup[key];
-        }
-      });
-
-      try {
-        localStorage.setItem("sch_permanent_allocations_v1", JSON.stringify(localBackup));
-      } catch (e) {}
-
-      // C. Curriculum හි teacherIds හිස් කිරීම
-      (curriculumSubjects || []).forEach(cs => {
-        if (cleanGradeNum(cs.grade) === grade) {
-          cs.teacherIds = [];
-        }
-      });
-
-      // D. masterSchedule හි අදාළ පන්තිවල කාලච්ඡේදවල ගුරුවරයා ඉවත් කිරීම
-      if (typeof masterSchedule !== "undefined" && Array.isArray(masterSchedule)) {
-        masterSchedule.forEach(slot => {
-          if (targetClassIds.has(String(slot.classId))) {
-            slot.teacherId = null;
-          }
-        });
-      }
-
-      saveAllToStorage();
-      if (typeof renderCurriculumTable === "function") renderCurriculumTable();
-      if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
-      if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
-
-      closeClearAllocationsModal();
-      alert(`සාර්ථකයි! Grade ${grade} හි සියලුම පන්තිවල ගුරු පැවරුම් ඉවත් කරන ලදි.`);
+// V6.1: clear teacher assignments, not teaching periods or curriculum applicability.
+function v61ClearTeacherData(grade = null, subject = null) {
+  const matchGrade = g => grade === null || cleanGradeNum(g) === grade;
+  const matchSubject = s => subject === null || cleanSubjectKey(s) === subject;
+  const classes = (schoolClasses || []).filter(c => matchGrade(c.grade));
+  const selected = new Set(classes);
+  let local = {};
+  try { local = JSON.parse(localStorage.getItem('sch_permanent_allocations_v1') || '{}') || {}; } catch(e) {}
+  const allocations = {...local,...(window.classSubjectAllocations || {})};
+  const aliases = new Set();
+  const plans = [];
+  for (const cls of classes) {
+    const keys = new Set([
+      ...(curriculumSubjects || []).filter(cs => cleanGradeNum(cs.grade) === cleanGradeNum(cls.grade)).map(cs => cleanSubjectKey(cs.subject)),
+      ...Object.keys(cls.subjectTeachers || {}), ...Object.keys(cls.advancedTeacherRules || {}),
+      ...Object.keys(cls.combinedSubjectGroups || {})
+    ].map(cleanSubjectKey));
+    for (const slot of masterSchedule || []) if (advClass(slot.classId) === cls) {
+      const items = Object.values(slot.basketItems || {});
+      if (!items.length) keys.add(cleanSubjectKey(slot.subject));
+      for (const item of items) keys.add(cleanSubjectKey(item.subject));
     }
-
-    // 3. තෝරාගත් විෂයේ සියලු පැවරීම් ඉවත් කිරීම
-    function executeClearBySubject() {
-      const subSelect = document.getElementById("clearBySubjectSelect");
-      const subjectName = subSelect ? subSelect.value.trim() : "";
-
-      if (!subjectName) {
-        alert("කරුණාකර විෂයක් තෝරන්න.");
-        return;
-      }
-
-      const confirmed = confirm(`'${subjectName}' විෂය සඳහා පාසලේ සියලුම පන්තිවලට පවරා ඇති ගුරුවරුන් ඉවත් කිරීමට අවශ්‍ය බව තහවුරු කරන්නද?`);
-      if (!confirmed) return;
-
-      const subKey = cleanSubjectKey(subjectName);
-
-      // A. schoolClasses තුළින් අදාළ විෂය ඉවත් කිරීම
-      (schoolClasses || []).forEach(cls => {
-        if (cls.subjectTeachers && cls.subjectTeachers[subKey]) {
-          delete cls.subjectTeachers[subKey];
-        }
-        if(cls.advancedTeacherRules) delete cls.advancedTeacherRules[subKey];
-      });
-
-      // B. classSubjectAllocations සහ LocalStorage backup පිරිසිදු කිරීම
-      let localBackup = {};
-      try {
-        localBackup = JSON.parse(localStorage.getItem("sch_permanent_allocations_v1") || "{}");
-      } catch (e) { localBackup = {}; }
-
-      Object.keys(window.classSubjectAllocations || {}).forEach(key => {
-        if (key.endsWith(`___${subKey}`)) {
-          delete window.classSubjectAllocations[key];
-        }
-      });
-
-      Object.keys(localBackup).forEach(key => {
-        if (key.endsWith(`___${subKey}`)) {
-          delete localBackup[key];
-        }
-      });
-
-      try {
-        localStorage.setItem("sch_permanent_allocations_v1", JSON.stringify(localBackup));
-      } catch (e) {}
-
-      // C. Curriculum හි teacherIds හිස් කිරීම
-      (curriculumSubjects || []).forEach(cs => {
-        if (cleanSubjectKey(cs.subject) === subKey) {
-          cs.teacherIds = [];
-        }
-      });
-
-      // D. masterSchedule හි අදාළ විෂයේ කාලච්ඡේදවල ගුරුවරයා ඉවත් කිරීම
-      if (typeof masterSchedule !== "undefined" && Array.isArray(masterSchedule)) {
-        masterSchedule.forEach(slot => {
-          if (!slot.isBasket && cleanSubjectKey(slot.subject) === subKey) {
-            slot.teacherId = null;
-          }
-        });
-      }
-
-      saveAllToStorage();
-      if (typeof renderCurriculumTable === "function") renderCurriculumTable();
-      if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
-      if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
-
-      closeClearAllocationsModal();
-      alert(`සාර්ථකයි! '${subjectName}' විෂය සඳහා වූ සියලුම ගුරු පැවරුම් ඉවත් කරන ලදි.`);
+    for (const key of keys) {
+      if (!key || !matchSubject(key)) continue;
+      const ids = [cls.id, cls.name].filter(Boolean);
+      const names = ids.flatMap(id => [`${String(id).trim()}___${key}`, makeAllocKey(id,key)]);
+      names.forEach(n => aliases.add(n));
+      const cs = (curriculumSubjects || []).find(x => cleanGradeNum(x.grade) === cleanGradeNum(cls.grade) && cleanSubjectKey(x.subject) === key);
+      const excluded = Object.entries(cls.subjectTeachers || {}).some(([k,v]) => cleanSubjectKey(k) === key && advKey(v) === 'excluded') ||
+        advKey(getAssignedTeacherIdForClass(cls,key)) === 'excluded' ||
+        (!Object.keys(cls.subjectTeachers || {}).some(k => cleanSubjectKey(k) === key) && names.some(n => advKey(allocations[n]) === 'excluded')) ||
+        (Array.isArray(cs?.applicableClassIds) && cs.applicableClassIds.length > 0 && !cs.applicableClassIds.some(id => ids.some(x => advKey(x) === advKey(id))));
+      plans.push({cls,key,names,value:excluded?'EXCLUDED':'NONE'});
     }
-
-    // 4. පාසලේ සියලුම ගුරු පැවරුම් එකවර Reset කිරීම
-    function executeClearAllAllocations() {
-      const confirmed = confirm("අවවාදයයි!\n\nපාසලේ සියලුම ශ්‍රේණිවල සියලුම පන්ති සඳහා සිදු කර ඇති මුළු ගුරු පැවරුම් සම්පූර්ණයෙන්ම ඉවත් කෙරේ.\n\nමෙය තහවුරු කරන්නද?");
-      if (!confirmed) return;
-
-      const doubleConfirm = prompt("මෙය ආපසු හැරවිය නොහැක! තහවුරු කිරීමට 'CLEAR' ලෙස English අකුරින් Type කරන්න:");
-      if (doubleConfirm !== "CLEAR") {
-        alert("තහවුරු කිරීම අසාර්ථකයි. අවලංගු කරන ලදි.");
-        return;
-      }
-
-      // A. සියලු පන්තිවල subjectTeachers හිස් කිරීම
-      (schoolClasses || []).forEach(cls => {
-        cls.subjectTeachers = {};
-        cls.advancedTeacherRules = {};
-      });
-
-      // B. මතකයන් සහ Backups හිස් කිරීම
-      window.classSubjectAllocations = {};
-      try {
-        localStorage.removeItem("sch_permanent_allocations_v1");
-      } catch (e) {}
-
-      // C. සියලු Curriculum විෂයන්ගේ teacherIds හිස් කිරීම
-      (curriculumSubjects || []).forEach(cs => {
-        cs.teacherIds = [];
-      });
-
-      // D. masterSchedule හි සියලු කාලච්ඡේදවලින් ගුරුවරුන් ඉවත් කිරීම
-      if (typeof masterSchedule !== "undefined" && Array.isArray(masterSchedule)) {
-        masterSchedule.forEach(slot => {
-          slot.teacherId = null;
-          if (slot.isBasket && Array.isArray(slot.basketItems)) {
-            slot.basketItems.forEach(b => b.teacherId = null);
-          }
-        });
-      }
-
-      saveAllToStorage();
-      if (typeof renderCurriculumTable === "function") renderCurriculumTable();
-      if (typeof renderClassTimetableGrid === "function") renderClassTimetableGrid();
-      if (typeof renderIndividualTeacherSchedule === "function") renderIndividualTeacherSchedule();
-
-      closeClearAllocationsModal();
-      alert("සාර්ථකයි! පාසලේ සියලුම ගුරු පැවරුම් සම්පූර්ණයෙන්ම ඉවත් කර Reset කරන ලදි.");
+  }
+  // Explicit NONE prevents fallback to stale timetable or cached allocations.
+  for (const {cls,key,names,value} of plans) {
+    cls.subjectTeachers ||= {};
+    for (const old of Object.keys(cls.subjectTeachers)) if (cleanSubjectKey(old) === key) delete cls.subjectTeachers[old];
+    cls.subjectTeachers[key] = value;
+    for (const old of Object.keys(cls.advancedTeacherRules || {})) if (cleanSubjectKey(old) === key) delete cls.advancedTeacherRules[old];
+    for (const name of names) { allocations[name] = value; local[name] = value; }
+  }
+  // Remove orphaned allocation keys in a full reset; retain exclusion markers.
+  if (grade === null && subject === null) for (const map of [allocations,local]) {
+    for (const key of Object.keys(map)) if (!aliases.has(key) && advKey(map[key]) !== 'excluded') delete map[key];
+  }
+  window.classSubjectAllocations = allocations;
+  localStorage.setItem('sch_permanent_allocations_v1',JSON.stringify({...local,...allocations}));
+  v3AllocationRaw = undefined; v3AllocationParsed = undefined;
+  for (const cs of curriculumSubjects || []) if (matchGrade(cs.grade) && matchSubject(cs.subject)) cs.teacherIds = [];
+  function clearItem(item) {
+    item.teacherId = null; item.teacherIds = [];
+    for (const g of Object.values(item.parallelGroups || {})) {
+      g.teacherId = null; g.teacherIds = [];
+      if (g.dayTeachers) g.dayTeachers = {};
     }
+  }
+  let changed = 0;
+  for (const slot of masterSchedule || []) {
+    if (!selected.has(advClass(slot.classId))) continue;
+    const items = Object.values(slot.basketItems || {});
+    if (items.length) {
+      const targets = items.filter(b => matchSubject(b.subject));
+      if (!targets.length) continue;
+      targets.forEach(clearItem);
+      const ids = advIds(items.flatMap(advSlotIds));
+      slot.teacherId = ids[0] || null; slot.teacherIds = ids;
+      if (targets.length === items.length) clearItem(slot);
+      changed++;
+    } else if (matchSubject(slot.subject)) { clearItem(slot); changed++; }
+  }
+  return {changed, assignments:plans.length};
+}
+let v61ClearRunning = false;
+async function v61CommitClear(grade,subject) {
+  if (v61ClearRunning) return;
+  v61ClearRunning = true;
+  try {
+    const result = v61ClearTeacherData(grade,subject);
+    const saved = await saveAllToStorage(true);
+    for (const fn of [renderCurriculumTable,renderClassTimetableGrid,renderIndividualTeacherSchedule,renderGradeTimetableGrid]) if (typeof fn === 'function') fn();
+    closeClearAllocationsModal();
+    alert(`${saved === 'cloud' ? 'Firebase saved' : 'Saved locally only'}: ගුරු පැවරුම් ඉවත් කරන ලදි.\nකාලච්ඡේද ${result.changed} යාවත්කාලීන විය.\nවිෂයන් සහ Locked periods රඳවා ඇත.`);
+  } catch(e) { console.error(e); alert('Clear/save failed: '+e.message+' — Retry before leaving.'); }
+  finally { v61ClearRunning = false; }
+}
+function executeClearByGrade() {
+  const grade = cleanGradeNum(document.getElementById('clearByGradeSelect')?.value);
+  if (!grade) return alert('කරුණාකර ශ්‍රේණියක් තෝරන්න.');
+  if (confirm(`Grade ${grade}: සියලු විෂය ගුරු පැවරුම් (Advanced assignments ඇතුළුව) ඉවත් කරන්නද?`)) return v61CommitClear(grade,null);
+}
+function executeClearBySubject() {
+  const subject = cleanSubjectKey(document.getElementById('clearBySubjectSelect')?.value);
+  if (!subject) return alert('කරුණාකර විෂයක් තෝරන්න.');
+  if (confirm(`${subject}: සියලු ශ්‍රේණිවල මෙම විෂයේ ගුරු පැවරුම් ඉවත් කරන්නද?`)) return v61CommitClear(null,subject);
+}
+function executeClearAllAllocations() {
+  if (!confirm('සියලු විෂය ගුරු පැවරුම් (Advanced assignments ඇතුළුව) ඉවත් කරන්නද? කාලසටහන් සහ පන්ති කාණ්ඩ රඳවා ඇත.')) return;
+  if (prompt("තහවුරු කිරීමට CLEAR ලෙස Type කරන්න:") !== 'CLEAR') return alert('අවලංගු කරන ලදි.');
+  return v61CommitClear(null,null);
+}
 
     // Global Window Exports
     window.openClearAllocationsModal = openClearAllocationsModal;
