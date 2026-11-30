@@ -1131,6 +1131,9 @@
             <button type="button" onclick="triggerClassCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3.5 rounded-lg shadow transition flex items-center gap-1.5">
               <i class="fa-solid fa-file-csv"></i> 📤 CSV Upload කරන්න
             </button>
+            <button type="button" onclick="downloadClassTeacherPDF(false)" class="bg-indigo-700 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – තෝරාගත් ශ්‍රේණිය</button>
+            <button type="button" onclick="downloadClassTeacherPDF(true)" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – සියලු පන්තිභාර ගුරුවරුන්</button>
+            <button type="button" onclick="openClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold"><i class="fa-brands fa-whatsapp"></i> WhatsApp Message</button>
             <input type="file" id="classCsvFileInput" accept=".csv" onchange="handleClassCSVUpload(event)" class="hidden">
           </div>
         </div>
@@ -1160,9 +1163,6 @@
           </form>
           <div class="my-3 flex flex-wrap items-end gap-3 p-3 rounded-xl border bg-slate-50">
             <label class="text-xs font-bold">ශ්‍රේණිය තෝරන්න<select id="classManagementGrade" data-all="සියලු ශ්‍රේණි" onchange="renderClassesList()" class="block border rounded-lg p-2 mt-1 bg-white min-w-[150px]"><option value="">සියලු ශ්‍රේණි</option></select></label>
-            <button type="button" onclick="downloadClassTeacherPDF(false)" class="bg-indigo-700 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – තෝරාගත් ශ්‍රේණිය</button>
-            <button type="button" onclick="downloadClassTeacherPDF(true)" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – සියලු පන්තිභාර ගුරුවරුන්</button>
-            <button type="button" onclick="openClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold"><i class="fa-brands fa-whatsapp"></i> WhatsApp Message</button>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -2581,8 +2581,8 @@
 <select aria-label="ගුරුවරයා" id="classWaTeacher" onchange="refreshClassWhatsApp()" class="hidden w-full border rounded-lg p-2"></select>
 <p class="text-xs text-slate-500">ශ්‍රේණිය සඳහා පන්තිභාර සහ විෂය/කාලසටහන් අනුව පත් කළ ගුරුවරුන් ඇතුළත් වේ.</p>
 <label class="block text-xs font-bold">පණිවිඩය<textarea id="classWaMessage" rows="5" class="block w-full border rounded-lg p-2 mt-1" placeholder="පණිවිඩය ලියන්න..."></textarea></label>
-<p id="classWaStatus" class="text-xs font-semibold" aria-live="polite"></p><div id="classWaList" class="max-h-48 overflow-auto divide-y"></div>
+<p id="classWaInfo" class="text-sm font-semibold text-amber-700" aria-live="polite"></p><p id="classWaStatus" class="text-xs font-semibold" aria-live="polite"></p><div id="classWaList" class="max-h-48 overflow-auto divide-y"></div>
 <p class="text-xs text-slate-500">WhatsApp තුළ Send ඔබන්න. මෙම පද්ධතියට පණිවිඩය යැවූ බව ස්වයංක්‍රීයව තහවුරු කළ නොහැක.</p>
-<div class="flex flex-wrap justify-end gap-2"><button type="button" onclick="document.getElementById('classWhatsAppModal').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Close</button><button type="button" onclick="openNextClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold">Open Next WhatsApp</button></div></div></div>
+<div class="flex flex-wrap justify-end gap-2"><button type="button" onclick="document.getElementById('classWhatsAppModal').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Close</button><button id="classWaReset" type="button" onclick="resetClassWhatsAppQueue()" class="border rounded-lg px-3 py-2 text-xs disabled:opacity-40">Reset Queue</button><button id="classWaNext" type="button" onclick="openNextClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-40">Open Next WhatsApp</button></div></div></div>
 </body>
 </html>
