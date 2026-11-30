@@ -8643,12 +8643,12 @@ function openAutoFillModal(mode) {
   // Populate Priority Lists
   populatePriorityTrays();
 
-  const modal = document.getElementById("autoFillConfigModal");
+  const modal = document.getElementById("legacyAutoFillConfigModal");
   if (modal) modal.classList.remove("hidden");
 }
 
 function closeAutoFillModal() {
-  const modal = document.getElementById("autoFillConfigModal");
+  const modal = document.getElementById("legacyAutoFillConfigModal");
   if (modal) modal.classList.add("hidden");
 }
 
