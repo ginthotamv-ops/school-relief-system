@@ -4172,10 +4172,7 @@ function isPlacementValid(scheduleList, task, day, startPeriod, isSingleClass = 
   // 1. කාලච්ඡේද සීමා (1-8) සහ විවේකයේ නීතිය (4 සහ 5 යා වීම වැළැක්වීම)
   if (startPeriod + chunkSize - 1 > 8) return false;
 
-  if (chunkSize === 2) {
-    if (startPeriod === 4) return false; // 4 සහ 5 අතර විවේකය හරහා යා නොහැක
-    if (startPeriod > 7) return false;
-  }
+  if (startPeriod < 1 || (startPeriod <= 4 && startPeriod + chunkSize - 1 >= 5)) return false;
 
   const targetPeriods = [];
   for (let offset = 0; offset < chunkSize; offset++) {
@@ -4228,36 +4225,28 @@ function isPlacementValid(scheduleList, task, day, startPeriod, isSingleClass = 
   // -----------------------------------------------------------------------
   // 🔴 5. එම දිනයේ මෙම විෂය දැනටමත් තිබේදැයි නිවැරදිව පරීක්ෂා කිරීම
   // -----------------------------------------------------------------------
-  const existingPeriodsToday = new Set();
-  scheduleList.forEach(s => {
-    if (!s || !s.subject) return;
-    if (String(s.classId || '').trim().toLowerCase() !== cleanCid) return;
-    if (normalizeDayNumber(s.day) !== normalizeDayNumber(day)) return;
-
-    const isMatch = task.isBasket
-      ? (s.isCombined && ((task.combinedSubjectId && s.combinedSubjectId === task.combinedSubjectId) || s.subject === task.subject))
-      : (!s.isCombined && (typeof cleanSubjectKey === "function" ? cleanSubjectKey(s.subject) : s.subject.trim().toLowerCase()) === subKey);
-
-    if (isMatch) {
-      existingPeriodsToday.add(Number(s.period));
-    }
-  });
-
-  const existingCount = existingPeriodsToday.size;
-
-  // 🛑 නීතිය A: කිසිම දිනක එකම විෂයට කාලච්ඡේද 3ක් නොවිය යුතුය (උපරිම 2 පමණි)
-  if (existingCount + chunkSize > 2) {
-    return false;
+  const linkedIds = task.isBasket ? (task.linkedClassIds || [task.classId]) : [task.classId];
+  for (const cid of linkedIds) {
+    const existing = new Set(scheduleList.filter(s =>
+      advKey(advClass(s.classId)?.id || s.classId) === advKey(advClass(cid)?.id || cid) &&
+      normalizeDayNumber(s.day) === normalizeDayNumber(day) &&
+      (task.isBasket ? s.isCombined && (task.combinedSubjectId ? s.combinedSubjectId === task.combinedSubjectId : s.subject === task.subject) : !s.isCombined && cleanSubjectKey(s.subject) === subKey)
+    ).map(s => Number(s.period)));
+    const merged = [...new Set([...existing,...targetPeriods])].sort((a,b)=>a-b);
+    const dailyLimit = task.dailyLimit || Math.max(2,chunkSize);
+    if (merged.length > dailyLimit || merged.some((p,i)=>i>0 && (p!==merged[i-1]+1 || p===5))) return false;
   }
-
-  // 🛑 නීතිය B: දිනක 2ක් ඇත්නම් අනිවාර්යයෙන්ම එක ළඟ (Adjacent) විය යුතුය
-  if (existingCount === 1 && chunkSize === 1) {
-    const existingP = Array.from(existingPeriodsToday)[0];
-    const isAdjacent = Math.abs(startPeriod - existingP) === 1;
-    const isCrossingInterval = (startPeriod === 4 && existingP === 5) || (startPeriod === 5 && existingP === 4);
-
-    if (!isAdjacent || isCrossingInterval) {
-      return false; // ❌ 1 සහ 5 වැනි වෙන් වූ කාලච්ඡේද තහනම්!
+  // Preserve the existing 35-period teacher allowance in generated timetables.
+  const plan = task.isBasket ? unifiedBasketPlan(task,day) : null;
+  if (task.isBasket && !plan) return false;
+  const ids = task.isBasket ? advIds([...plan.values()].flatMap(items=>items.flatMap(advSlotIds))) : requiredIds;
+  for (const id of ids) {
+    const teacher = (teachers||[]).find(t=>advKey(t.id)===advKey(id));
+    if (!teacher || teacher.isActive===false) return false;
+    if (!teacher.allowOver35) {
+      const occupied = new Set(scheduleList.filter(s=>advHasTeacher(s,id)).map(s=>normalizeDayNumber(s.day)+':'+Number(s.period)));
+      targetPeriods.forEach(p=>occupied.add(normalizeDayNumber(day)+':'+p));
+      if (occupied.size>35) return false;
     }
   }
 
@@ -4375,14 +4364,11 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
   function executeSolver(currentMode) {
     let tempSchedule = [...workingSchedule];
     let iterationCount = 0;
-    const MAX_ITERATIONS = 40000;
-
-    function solve(taskIndex) {
-      iterationCount++;
-      if (iterationCount > MAX_ITERATIONS) return false;
-      if (taskIndex >= taskQueue.length) return true;
-
-      const task = taskQueue[taskIndex];
+    const MAX_ITERATIONS = 150000;
+    const deadline = Date.now()+20000;
+    let limited=false, deepest=-1, blocked=null;
+    const remaining = taskQueue.slice();
+    function candidates(task) {
       const cleanTaskCid = String(task.classId || '').trim().toLowerCase();
       const taskSubKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(task.subject) : String(task.subject || '').trim().toLowerCase();
 
@@ -4434,11 +4420,23 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
         }
       }
 
-      if (candidateSlots.length === 0) return false;
-
-      // ලකුණු වැඩිම (විෂය නැති දින - Zero Day Slots) මුලට ගැනීම
-      candidateSlots.sort((a, b) => b.score - a.score);
-
+      return candidateSlots.sort((a,b)=>b.score-a.score);
+    }
+    function solve(taskIndex) {
+      if (!remaining.length) return true;
+      if (++iterationCount > MAX_ITERATIONS || Date.now()>deadline) {limited=true;return false;}
+      let bestIndex=0, candidateSlots=null;
+      // Bounded MRV: examine up to 12 distinct high-priority tasks, not repeated identical chunks.
+      const seen=new Set();
+      for(let i=0;i<remaining.length && seen.size<12;i++) {
+        const t=remaining[i], k=JSON.stringify([t.classId,t.subject,t.combinedSubjectId,t.chunkSize]);
+        if(seen.has(k))continue;seen.add(k);
+        const options=candidates(t);
+        if(!options.length){if(taskIndex>=deepest){deepest=taskIndex;blocked=t;}return false;}
+        if(!candidateSlots || options.length<candidateSlots.length){bestIndex=i;candidateSlots=options;}
+        if(Date.now()>deadline){limited=true;return false;}
+      }
+      const task=remaining.splice(bestIndex,1)[0];
       for (let slot of candidateSlots) {
         const newPlacedSlots = [];
 
@@ -4512,13 +4510,14 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
           const idx = tempSchedule.indexOf(placed);
           if (idx > -1) tempSchedule.splice(idx, 1);
         }
+        if(limited)break;
       }
-
+      remaining.splice(bestIndex,0,task);
       return false;
     }
 
     const success = solve(0);
-    return { success, resultSchedule: tempSchedule };
+    return { success, resultSchedule: tempSchedule, limited, iterationCount, deepest, blocked };
   }
 
   // 4. මුලින් PEDAGOGICAL ක්‍රමයට උත්සාහ කිරීම
@@ -4550,7 +4549,12 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
     const scopeTitle = isSingleClass ? targetClasses.map(c=>c.name||c.id).join(", ") : `මුළු පාසලේම සියලු පන්ති`;
     alert(`🎉 සාර්ථකයි! [${scopeTitle}] සඳහා විෂයන් සතිය පුරා දිනකට එක බැගින් (Zero-Day Distribution) සාර්ථකව සකසා සුරකින ලදී.`);
   } else {
-    alert("⚠️ කාලසටහන සම්පූර්ණ කිරීමට නොහැකි විය. පන්තිවලට පවරා ඇති ගුරු ගැටුම්, විද්‍යාගාර සීමා හෝ අගුළු ලූ (Locked) විෂයන් නිසා ඉඩකඩ ප්‍රමාණවත් නොවේ.");
+    const t=outcome.blocked;
+    const report={searchLimitReached:outcome.limited, iterations:outcome.iterationCount, deepestBlockedDepth:outcome.deepest, totalTasks:taskQueue.length, blockedTask:t||null};
+    console.warn('Timetable generation diagnostics',report);
+    alert((outcome.limited?'⚠️ Solver search limit අවසන් විය. විසඳුමක් නොමැති බව තහවුරු වී නැත.':'⚠️ වත්මන් නීති යටතේ Solver එකට විසඳුමක් හමු නොවීය.')+
+      '\nSearch iterations: '+outcome.iterationCount+'\n'+(t?'අවසන් ගැටලු සහිත Task: '+(t.linkedClassIds||[t.classId]).join(', ')+' / '+t.subject+' / '+t.chunkSize+' periods\n':'')+
+      'ගුරු දින, 35 සීමාව, Locked periods, Lab/Room සහ විෂය සීමා පරීක්ෂා කරන්න.\nපැරණි කාලසටහන වෙනස් කර නැත.');
   }
 }
 
@@ -4626,9 +4630,11 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
 
         // 🔴 විශේෂයෙන්ම "double" ලෙස සකසා ඇත්නම් පමණක් 1 Double Period (2) සාදයි
         // නැතහොත් පෙරනිමියෙන් දිනකට 1 බැගින් Single (1, 1, 1, 1, 1) ලෙස බෙදයි
-        const explicitlyWantsDouble = (comb.type === "double" || comb.isPractical === true);
+        const basketType = String(comb.periodType || comb.type || "single").toLowerCase();
+        const explicitlyWantsDouble = (basketType === "double" || comb.isPractical === true);
+        if (basketType === "triple" && tempRem >= 3) { chunks.push(3); tempRem -= 3; }
 
-        if (explicitlyWantsDouble && tempRem >= 2) {
+        if (basketType !== "triple" && explicitlyWantsDouble && tempRem >= 2) {
           chunks.push(2);
           tempRem -= 2;
         }
@@ -4717,7 +4723,7 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
         (typeof cleanGradeNum === "function" ? cleanGradeNum(c.grade) : Number(c.grade)) === currentGrade &&
         (typeof cleanSubjectKey === "function" ? cleanSubjectKey(c.subject) : c.subject.trim().toLowerCase()) === sKey
       );
-      const periodType = q.type || (cs && cs.type) || "single";
+      const periodType = String(q.periodType || q.type || cs?.periodType || cs?.type || "single").toLowerCase();
 
       let teacherId = null;
       if (q.assignedTeacher && q.assignedTeacher.id) {
@@ -4735,8 +4741,9 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
       // 🔴 විද්‍යාගාර ප්‍රායෝගික විෂයන්ට පමණක් Double period එකක් අවශ්‍ය නම් ලබා දෙයි
       const isLabPractical = ["විද්‍යාව", "science", "තොරතුරු තාක්ෂණය", "ict"].some(k => q.subject.toLowerCase().includes(k));
       const explicitlyWantsDouble = (periodType === "double" || isLabPractical);
+      if (periodType === "triple" && tempRem >= 3) { chunks.push(3); tempRem -= 3; }
 
-      if (explicitlyWantsDouble && tempRem >= 2) {
+      if (periodType !== "triple" && explicitlyWantsDouble && tempRem >= 2) {
         chunks.push(2);
         tempRem -= 2;
       }
@@ -4747,7 +4754,7 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
       }
 
       chunks.forEach((chunkSize, idx) => {
-        let priorityWeight = chunkSize === 2 ? 90 : 30;
+        let priorityWeight = chunkSize >= 2 ? 90 + chunkSize : 30;
 
         if (teacherId && (typeof timetableConfig !== "undefined" && (timetableConfig.priorityTeacherIds || []).includes(teacherId))) {
           priorityWeight += 40;
