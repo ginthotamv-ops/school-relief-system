@@ -1200,6 +1200,7 @@
             <button type="button" onclick="openSchoolNoManagerModal()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
   <i class="fa-solid fa-list-ol"></i> 🔢 වාර්ෂික අංක වෙනස් කිරීම / Clear
 </button>
+            <button type="button" onclick="openTeacherSectionsManager()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5"><i class="fa-solid fa-layer-group"></i> අයත් අංශ වෙනස් කිරීම</button>
             <button type="button" onclick="sortTeachersBySchoolNo()" class="bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5" title="ගුරුවරුන් අංකය අනුව පෙළගස්වන්න">
   <i class="fa-solid fa-arrow-down-1-9"></i> අංකය අනුව Sort කරන්න
 </button>
@@ -2558,5 +2559,13 @@
 <button type="button" id="gradeGroupDeleteOnlyBtn" class="w-full border border-red-300 text-red-700 rounded-lg p-2 font-bold">DELETE ONLY</button><p class="text-xs text-slate-500">Remove the group and its teacher assignments only.</p>
 <select id="gradeGroupTransferTarget" class="w-full border rounded-lg p-2 text-sm"></select><button type="button" id="gradeGroupTransferBtn" class="w-full bg-indigo-600 text-white rounded-lg p-2 font-bold disabled:opacity-40">TRANSFER &amp; DELETE</button>
 <button type="button" id="gradeGroupDeleteCancelBtn" class="w-full border rounded-lg p-2 font-bold">CANCEL</button><p class="text-xs text-slate-500">Changes are applied only after Save Groups.</p></div></div>
+<div id="teacherSectionsManager" class="hidden fixed inset-0 z-[120] bg-slate-900/60 flex items-center justify-center p-4 no-print">
+<div role="dialog" aria-modal="true" aria-labelledby="teacherSectionsTitle" class="bg-white rounded-2xl p-4 w-full max-w-6xl max-h-[90vh] flex flex-col gap-3">
+<h2 id="teacherSectionsTitle" class="font-bold text-lg">ගුරුවරුන්ගේ අයත් අංශ වෙනස් කිරීම</h2>
+<p class="text-xs text-slate-600">අයත් අංශ පමණක් වෙනස් කළ හැක. අනෙකුත් ගුරු විස්තර කියවීමට පමණි. All තෝරා ඇති විට වෙනත් අංශ අවශ්‍ය නොවේ. අංශ කිසිවක් තෝරා නොමැති නම් Unassigned වේ.</p>
+<div class="overflow-auto min-h-0"><table class="w-full text-xs border-collapse"><thead id="teacherSectionsHead" class="sticky top-0 bg-slate-100"></thead><tbody id="teacherSectionsBody"></tbody></table></div>
+<p id="teacherSectionsStatus" class="text-xs text-slate-600" aria-live="polite"></p>
+<div class="flex justify-end gap-2"><button id="teacherSectionsCancel" type="button" onclick="closeTeacherSectionsManager()" class="border rounded-lg px-4 py-2 text-xs">Cancel</button><button id="teacherSectionsSave" type="button" onclick="saveTeacherSectionsManager()" class="bg-teal-700 text-white rounded-lg px-4 py-2 text-xs font-bold">Save Sections</button></div>
+</div></div>
 </body>
 </html>

@@ -17099,3 +17099,67 @@ renderSubjectQuotaTray = v3Timed("Subject quota tray", renderSubjectQuotaTray);
 runAutoReliefEngine = v3Timed("Relief generation", runAutoReliefEngine);
 switchTab = v3Timed("Tab switch", switchTab);
 window.switchMainTab = switchTab;
+
+// Bulk section-only editor: no other teacher fields are editable or assigned here.
+let teacherSectionsDraft = null;
+function teacherSectionsSnapshot(t) {
+  return Array.isArray(t.sections) ? t.sections.slice() : (t.section ? [t.section] : ['All']);
+}
+function openTeacherSectionsManager() {
+  if(sessionStorage.getItem('activeSystemRole') !== 'ADMIN') { alert('Admin only'); return; }
+  if(!teachers.length){ alert('No teachers available.'); return; }
+  const groups = currentGradeGroups();
+  const columns = ['ADMIN','All',...groups.map(g=>g.label)];
+  const head = document.getElementById('teacherSectionsHead');
+  const body = document.getElementById('teacherSectionsBody');
+  head.replaceChildren(); body.replaceChildren();
+  teacherSectionsDraft = {groups:JSON.stringify(groups),rows:[]};
+  const hr=document.createElement('tr');
+  for(const title of ['අංකය','ගුරු නම','විෂයන්',...columns.map(c=>c==='All'?'සියලුම (All)':c+(groups.find(g=>g.label===c)?.hidden?' (Invisible)':''))]){
+    const th=document.createElement('th'); th.className='p-2 text-left whitespace-nowrap'; th.textContent=title; hr.append(th);
+  } head.append(hr);
+  const sorted=teachers.slice().sort((a,b)=>String(a.schoolNo||'').localeCompare(String(b.schoolNo||''),undefined,{numeric:true})||String(a.name||'').localeCompare(String(b.name||'')));
+  for(const t of sorted){
+    const original=teacherSectionsSnapshot(t); const row={id:String(t.id),original,inputs:new Map()};
+    const tr=document.createElement('tr');tr.className='border-b hover:bg-slate-50';
+    for(const val of [t.schoolNo||'—',t.name||'—',teacherSubjectList(t).join(' / ')||'—']){const td=document.createElement('td');td.className='p-2';td.textContent=val;tr.append(td);}
+    for(const col of columns){
+      const td=document.createElement('td');td.className='p-2 text-center';
+      const chk=document.createElement('input');chk.type='checkbox';chk.className='w-4 h-4 accent-teal-700';chk.checked=original.includes(col);chk.setAttribute('aria-label',(t.name||t.id)+' — '+col);
+      chk.disabled=!!groups.find(g=>g.label===col)?.hidden&&!original.includes(col);
+      chk.onchange=()=>{if(chk.checked){if(col==='All'){for(const [k,c] of row.inputs)if(k!=='All')c.checked=false;}else{row.inputs.get('All').checked=false;}} updateTeacherSectionsStatus();};
+      row.inputs.set(col,chk);td.append(chk);tr.append(td);
+    }
+    teacherSectionsDraft.rows.push(row);body.append(tr);
+  }
+  updateTeacherSectionsStatus();document.getElementById('teacherSectionsManager').classList.remove('hidden');
+}
+function teacherSectionsChanges(){
+  if(!teacherSectionsDraft)return [];
+  return teacherSectionsDraft.rows.flatMap(r=>{
+    const selected=[...r.inputs].filter(([k,c])=>c.checked).map(([k])=>k);
+    const knownOriginal=r.original.filter(k=>r.inputs.has(k));
+    if(selected.length===knownOriginal.length&&selected.every(k=>knownOriginal.includes(k)))return [];
+    return [{...r,next:selected.includes('All')?['All']:selected.length?selected:['NO_GROUP']}];
+  });
+}
+function updateTeacherSectionsStatus(){document.getElementById('teacherSectionsStatus').textContent=teacherSectionsChanges().length+' teacher(s) changed. Save Sections to apply.';}
+function closeTeacherSectionsManager(){document.getElementById('teacherSectionsManager').classList.add('hidden');teacherSectionsDraft=null;}
+async function saveTeacherSectionsManager(){
+  if(sessionStorage.getItem('activeSystemRole')!=='ADMIN'||!teacherSectionsDraft)return;
+  const changes=teacherSectionsChanges();if(!changes.length){closeTeacherSectionsManager();return;}
+  if(JSON.stringify(currentGradeGroups())!==teacherSectionsDraft.groups){alert('Groups changed. Reopen the editor.');return;}
+  const plans=changes.map(r=>({r,t:teachers.find(t=>String(t.id)===r.id)}));
+  if(plans.some(({r,t})=>!t||JSON.stringify(teacherSectionsSnapshot(t))!==JSON.stringify(r.original))){alert('Teacher sections changed elsewhere. Reopen the editor.');return;}
+  if(!confirm('Save section changes for '+plans.length+' teacher(s)? Other teacher details remain unchanged.'))return;
+  const save=document.getElementById('teacherSectionsSave'),cancel=document.getElementById('teacherSectionsCancel');save.disabled=cancel.disabled=true;
+  document.querySelectorAll('#teacherSectionsBody input').forEach(c=>c.disabled=true);
+  try{
+    for(const {r,t} of plans)t.sections=r.next.slice();
+    window.teachers=teachers;
+    const result=await saveAllToStorage(true);
+    syncTeachersToRelief();refreshAllUI();closeTeacherSectionsManager();
+    alert(result==='local'?'Sections saved locally. Cloud is not connected.':'Teacher sections saved.');
+  }catch(e){closeTeacherSectionsManager();try{syncTeachersToRelief();refreshAllUI();}catch(_){}alert('Save or refresh not confirmed: '+e.message+'. Local changes may remain. Check cloud connection and reopen the editor.');}
+  finally{save.disabled=cancel.disabled=false;}
+}
