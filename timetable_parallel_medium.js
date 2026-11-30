@@ -4264,7 +4264,12 @@ function isPlacementValid(scheduleList, task, day, startPeriod, isSingleClass = 
   // -----------------------------------------------------------------------
   // 6. BASKET / COMBINED පරීක්ෂාව
   // -----------------------------------------------------------------------
-  if (task.isBasket) return unifiedBasketValid(scheduleList,task,day,targetPeriods);
+  if (task.isBasket) {
+    // Tasks represent NEW periods; a retained or previously generated slot must not satisfy them twice.
+    const linked = new Set((task.linkedClassIds||[task.classId]).map(cid=>advKey(advClass(cid)?.id||cid)));
+    if(scheduleList.some(s=>linked.has(advKey(advClass(s.classId)?.id||s.classId))&&normalizeDayNumber(s.day)===normalizeDayNumber(day)&&targetPeriods.includes(Number(s.period))))return false;
+    return unifiedBasketValid(scheduleList,task,day,targetPeriods);
+  }
 
   // -----------------------------------------------------------------------
   // 7. සාමාන්‍ය තනි විෂයන් පරීක්ෂාව
@@ -4305,6 +4310,28 @@ window.isPlacementValid = isPlacementValid;
 // =========================================================================
 // 🚀 ZERO-DAY PRIORITY ENFORCED AUTOMATED GENERATOR
 // =========================================================================
+// Expand the selected scope transitively, without touching unrelated classes.
+function expandAutoFillScope(allClasses, targetClassId) {
+  const selected = new Set(allClasses.filter(c=>[c.id,c.name].some(v=>advKey(v)===advKey(targetClassId))).map(c=>advKey(c.id)));
+  let changed=true;
+  while(changed){
+    changed=false;
+    const add=c=>{const id=advKey(c.id);if(!selected.has(id)){selected.add(id);changed=true;}};
+    for(const cls of allClasses.filter(c=>selected.has(advKey(c.id)))){
+      for(const [key,group] of Object.entries(cls.combinedSubjectGroups||{})){
+        if(!group||group==='none'||advKey(getAssignedTeacherIdForClass(cls,key))==='excluded')continue;
+        allClasses.filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cls.grade)&&c.combinedSubjectGroups?.[key]===group&&advKey(getAssignedTeacherIdForClass(c,key))!=='excluded').forEach(add);
+      }
+      for(const comb of (window.combinedCurriculumSubjects||window.combinedSubjects||[])){
+        if(cleanGradeNum(comb.grade)!==cleanGradeNum(cls.grade))continue;
+        const members=advIds(comb.targetClassIds||comb.classes||[]).map(advClass).filter(Boolean);
+        if(members.includes(cls))members.forEach(add);
+      }
+    }
+  }
+  return allClasses.filter(c=>selected.has(advKey(c.id)));
+}
+
 async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassId = null) {
   let scheduleList = (typeof masterSchedule !== "undefined" && Array.isArray(masterSchedule)) 
     ? masterSchedule 
@@ -4315,35 +4342,14 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
     : (window.schoolClasses || []);
 
   const isSingleClass = Boolean(targetClassId);
-  const cleanTargetCid = isSingleClass ? String(targetClassId).trim().toLowerCase() : null;
-
-  // 1. අගුළු ලූ (Locked) විෂයන් ආරක්ෂා කරගැනීම
-  let workingSchedule = scheduleList.filter(s => {
-    if (isSingleClass) {
-      const isThisClass = String(s.classId).trim().toLowerCase() === cleanTargetCid;
-      return isThisClass ? Boolean(s.isLocked) : true;
-    } else {
-      return Boolean(s.isLocked);
-    }
-  });
-
-  let targetClasses = [...allClasses];
-  if (isSingleClass) {
-    targetClasses = targetClasses.filter(c => 
-      String(c.id).trim().toLowerCase() === cleanTargetCid || 
-      String(c.name).trim().toLowerCase() === cleanTargetCid
-    );
-    if (targetClasses.length === 0) {
-      alert("කරුණාකර පළමුව පන්තියක් තෝරන්න.");
-      return;
-    }
-  } else {
-    targetClasses.sort((a, b) => {
-      const gradeA = parseInt(a.name) || parseInt(a.id) || 0;
-      const gradeB = parseInt(b.name) || parseInt(b.id) || 0;
-      return gradeB - gradeA;
-    });
-  }
+  let targetClasses = isSingleClass ? expandAutoFillScope(allClasses, targetClassId) : [...allClasses];
+  if (!targetClasses.length) { alert("කරුණාකර පළමුව පන්තියක් තෝරන්න."); return; }
+  if (isSingleClass && targetClasses.length > 1 && !confirm(
+    'Combined Group නිසා පහත පන්ති එකට සකස් කළ යුතුය: '+targetClasses.map(c=>c.name||c.id).join(', ')+
+    '\nLocked periods වෙනස් නොවේ. මෙම පන්තිවල අනෙක් කාලච්ඡේද නැවත සකස් වේ. ඉදිරියට යන්නද?')) return;
+  const scope = new Set(targetClasses.map(c=>advKey(c.id)));
+  const workingSchedule = scheduleList.filter(s=>!scope.has(advKey(advClass(s.classId)?.id||s.classId)) || Boolean(s.isLocked));
+  if (!isSingleClass) targetClasses.sort((a,b)=>cleanGradeNum(b.grade)-cleanGradeNum(a.grade));
 
   // 2. Task Queue එක සැකසීම
   let taskQueue; try { taskQueue = buildTimetableTaskQueue(targetClasses, workingSchedule); } catch(e) { alert(e.message); return; }
@@ -4541,7 +4547,7 @@ async function runAutomatedTimetableGenerator(mode = "PEDAGOGICAL", targetClassI
     if (typeof renderSubjectQuotaTray === "function" && targetClassId) renderSubjectQuotaTray(targetClassId);
     if (typeof refreshAllUI === "function") refreshAllUI();
 
-    const scopeTitle = isSingleClass ? `තෝරාගත් පන්තිය` : `මුළු පාසලේම සියලු පන්ති`;
+    const scopeTitle = isSingleClass ? targetClasses.map(c=>c.name||c.id).join(", ") : `මුළු පාසලේම සියලු පන්ති`;
     alert(`🎉 සාර්ථකයි! [${scopeTitle}] සඳහා විෂයන් සතිය පුරා දිනකට එක බැගින් (Zero-Day Distribution) සාර්ථකව සකසා සුරකින ලදී.`);
   } else {
     alert("⚠️ කාලසටහන සම්පූර්ණ කිරීමට නොහැකි විය. පන්තිවලට පවරා ඇති ගුරු ගැටුම්, විද්‍යාගාර සීමා හෝ අගුළු ලූ (Locked) විෂයන් නිසා ඉඩකඩ ප්‍රමාණවත් නොවේ.");
@@ -4608,7 +4614,7 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
         );
         const matchSub = comb.id ? s.combinedSubjectId === comb.id : s.subject === comb.name && s.isCombined;
         if (matchCls && matchSub) {
-          allocatedSlots.add(`${s.day}_${s.period}`);
+          allocatedSlots.add(`${normalizeDayNumber(s.day)}_${Number(s.period)}`);
         }
       });
 
@@ -4699,7 +4705,7 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
         if (!s || !s.subject) return;
         const slotKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(s.subject) : s.subject.trim().toLowerCase();
         if (String(s.classId).trim().toLowerCase() === cleanClassId.toLowerCase() && slotKey === sKey && (!s.isCombined || String(s.combinedSubjectId||'').startsWith('core-group:'))) {
-          allocatedSlots.add(`${s.day}_${s.period}`);
+          allocatedSlots.add(`${normalizeDayNumber(s.day)}_${Number(s.period)}`);
         }
       });
 
@@ -4775,7 +4781,10 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
   }
   for(const [id,{members,byClass}] of groupTasks){
     const lists=members.map(c=>byClass.get(c.id)||[]);
-    if(lists.some(l=>l.map(t=>t.chunkSize).join(',')!==lists[0].map(t=>t.chunkSize).join(',')))throw Error('Combined group requires equal remaining periods: '+id+'. Use whole-school Auto-Fill with matching quotas and locked periods.');
+    if(lists.some(l=>l.map(t=>t.chunkSize).join(',')!==lists[0].map(t=>t.chunkSize).join(','))) {
+      const details=members.map((c,i)=>`${c.name||c.id}: ${lists[i].reduce((n,t)=>n+t.chunkSize,0)} remaining periods (${lists[i].map(t=>t.chunkSize).join('+')||'0'})`).join('\n');
+      throw Error('Combined Group: '+id+'\n'+details+'\nඅදාළ පන්තිවල Locked Periods සහ weekly quotas සමාන කරන්න. කිසිදු කාලසටහනක් වෙනස් කර නැත.');
+    }
     for(const t of lists[0])ordinary.push({...t,isBasket:true,isCombined:true,combinedSubjectId:id,groupCode:members[0].combinedSubjectGroups[cleanSubjectKey(t.subject)],basketSubjects:[t.subject],linkedClassIds:members.map(c=>c.id),priority:250+t.priority});
   }
   ordinary.sort((a,b)=>b.priority-a.priority);
