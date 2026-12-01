@@ -125,13 +125,13 @@ function advParallelGroups(cls, sub, day) {
   const r=advRule(cls,sub); if(!r?.enabled || r.mode!=='PARALLEL_MEDIUM') return [];
   const groups=Object.values(r.groups||{}).map(g=>({groupId:String(g.groupId||''),medium:String(g.medium||'').toUpperCase(),roomId:String(g.roomId||'').trim(),teacherIds:advCanonical(g.dayTeachers ? g.dayTeachers[normalizeDayNumber(day)] : g.teacherIds)}));
   const ids=groups.flatMap(g=>g.teacherIds).map(advKey);
-  if(groups.length<2 || groups.length>3 || new Set(groups.map(g=>g.medium)).size!==groups.length || new Set(groups.map(g=>advKey(g.roomId))).size!==groups.length || new Set(ids).size!==ids.length || groups.some(g=>!g.groupId||!g.roomId||!['SINHALA','ENGLISH','TAMIL'].includes(g.medium)||g.teacherIds.length>3||!advRegistered(g.teacherIds)||g.teacherIds.some(id=>!advCanTeachMedium(id,g.medium)))) return [];
+  if(groups.length<2 || groups.length>3 || new Set(groups.map(g=>g.medium)).size!==groups.length || new Set(groups.filter(g=>g.roomId).map(g=>advKey(g.roomId))).size!==groups.filter(g=>g.roomId).length || new Set(ids).size!==ids.length || groups.some(g=>!g.groupId||!['SINHALA','ENGLISH','TAMIL'].includes(g.medium)||g.teacherIds.length>3||!advRegistered(g.teacherIds)||g.teacherIds.some(id=>!advCanTeachMedium(id,g.medium)))) return [];
   return groups;
 }
 function advRuleIds(r) { return r?.mode==='PARALLEL_MEDIUM' ? Object.values(r.groups||{}).flatMap(g=>g.dayTeachers?Object.values(g.dayTeachers).flatMap(advIds):advIds(g.teacherIds)) : advIds(r?.coreTeacherIds || r?.teacherIds || Object.values(r?.dayTeachers||{}).flatMap(advIds)); }
 function advSlotGroups(slot) { return Object.values(slot?.parallelGroups||{}); }
 function advRoomFree(schedule, groups, day, periods, ignore=[]) {
-  return groups.every(g=>periods.every(p=>!schedule.some(s=>!ignore.includes(s)&&normalizeDayNumber(s.day)===normalizeDayNumber(day)&&Number(s.period)===Number(p)&&[s.roomId,s.labId,...advSlotGroups(s).map(x=>x.roomId)].some(room=>advKey(room)===advKey(g.roomId)))));
+  return groups.every(g=>!advKey(g.roomId)||periods.every(p=>!schedule.some(s=>!ignore.includes(s)&&normalizeDayNumber(s.day)===normalizeDayNumber(day)&&Number(s.period)===Number(p)&&[s.roomId,s.labId,...advSlotGroups(s).map(x=>x.roomId)].some(room=>advKey(room)===advKey(g.roomId)))));
 }
 function advSlotFields(cls,subject,day,ids) { const groups=advParallelGroups(cls,subject,day); return {teacherIds:ids,...(groups.length?{parallelGroups:groups}:{})}; }
 function configureTeacherMediums() {
@@ -165,7 +165,7 @@ function advSlotIds(slot) {
   return advIds(slot.teacherIds ?? slot.teacherId);
 }
 function advHasTeacher(slot,id) { return advSlotIds(slot).some(t => advKey(t) === advKey(id)); }
-function advTeacherNames(slot) { const names=ids=>advIds(ids).map(id=>(teachers||[]).find(t=>advKey(t.id)===advKey(id))?.name||id).join(' / '); const groups=advSlotGroups(slot); return groups.length?groups.map(g=>`${g.medium}: ${names(g.teacherIds)} [${g.roomId}]`).join(' | '):names(advSlotIds(slot)); }
+function advTeacherNames(slot) { const names=ids=>advIds(ids).map(id=>(teachers||[]).find(t=>advKey(t.id)===advKey(id))?.name||id).join(' / '); const groups=advSlotGroups(slot); return groups.length?groups.map(g=>`${g.medium}: ${names(g.teacherIds)}${g.roomId ? ` [${g.roomId}]` : ""}`).join(' | '):names(advSlotIds(slot)); }
 function advEscape(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function advCanonical(ids) { return advIds(ids).map(id=>(teachers||[]).find(t=>advKey(t.id)===advKey(id))?.id ?? id); }
 function advTaskIds(task,day) {
@@ -6896,6 +6896,7 @@ function openSubjectTeachersModal(arg1, arg2) {
     row.appendChild(advancedButton);
     coreBuildRow(row,cls,cs);
     const mmButton=document.createElement("button");mmButton.type="button";mmButton.className="text-xs font-bold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2 py-1";mmButton.textContent=advRule(cls,cs.subject)?.mode==="PARALLEL_MEDIUM"?"Medium ✓":"Medium";mmButton.onclick=()=>mmOpen(cls.id,cs.id);row.appendChild(mmButton);
+    if(advRule(cls,cs.subject)?.mode==='PARALLEL_MEDIUM') { const summary=document.createElement('div'); summary.className='text-[11px] text-blue-900 font-semibold space-y-1'; for(const g of Object.values(advRule(cls,cs.subject).groups||{})){const line=document.createElement('div');line.textContent=g.medium+': '+advIds(g.teacherIds||Object.values(g.dayTeachers||{}).flatMap(advIds)).map(id=>teachers.find(t=>advKey(t.id)===advKey(id))?.name||id).join(' / ');summary.append(line);} row.querySelector('.sub-teacher-assign-select').parentElement.append(summary); }
     container.appendChild(row);
     onSubjectTeacherExcludeToggle(row.querySelector(".sub-exclude-class-chk"));
   });
@@ -17290,10 +17291,10 @@ function mmSet(cls,values){document.querySelectorAll('.'+cls).forEach(x=>x.check
 function mmTeacherMediumInUse(id,media){return (schoolClasses||[]).some(c=>Object.values(c.advancedTeacherRules||{}).some(r=>r?.enabled&&r.mode==='PARALLEL_MEDIUM'&&Object.values(r.groups||{}).some(g=>advRuleIds({mode:'PARALLEL_MEDIUM',groups:[g]}).some(x=>advKey(x)===advKey(id))&&!media.includes(g.medium))));}
 function mmValidate(groups,allowed){
  if(groups.length<2||groups.length>3)throw Error('Select 2 or 3 teaching mediums.');
- if(new Set(groups.map(g=>g.medium)).size!==groups.length||new Set(groups.map(g=>advKey(g.roomId))).size!==groups.length)throw Error('Use different mediums and rooms.');
+ if(new Set(groups.map(g=>g.medium)).size!==groups.length)throw Error('Use different mediums.');
  const ids=groups.flatMap(g=>g.teacherIds).map(advKey);
  if(new Set(ids).size!==ids.length)throw Error('A teacher cannot teach two groups at the same time.');
- for(const g of groups){if(!allowed.includes(g.medium)||!g.roomId.trim()||g.teacherIds.length<1||g.teacherIds.length>3||!advRegistered(g.teacherIds)||g.teacherIds.some(id=>!advCanTeachMedium(id,g.medium)))throw Error('Each medium needs a room and 1–3 active qualified teachers.');}
+ for(const g of groups){if(!allowed.includes(g.medium)||g.teacherIds.length<1||g.teacherIds.length>3||!advRegistered(g.teacherIds)||g.teacherIds.some(id=>!advCanTeachMedium(id,g.medium)))throw Error('Each medium needs 1–3 active qualified teachers.');}
 }
 function mmOpen(classId,subjectId){
  const cls=advClass(classId),cs=curriculumSubjects.find(c=>String(c.id)===String(subjectId));if(!cls||!cs||cleanGradeNum(cls.grade)!==cleanGradeNum(cs.grade))return;
@@ -17301,12 +17302,12 @@ function mmOpen(classId,subjectId){
  if(advKey(getAssignedTeacherIdForClass(cls,cs.subject))==='excluded'){alert('මෙම පන්තියට විෂය අදාළ නොවේ.');return;}
  const allowed=advMediums(cs).length?advMediums(cs):['SINHALA','ENGLISH','TAMIL'];
  const dialog=document.createElement('dialog');dialog.className='rounded-2xl p-5 w-[95vw] max-w-xl border border-slate-300 shadow-2xl text-slate-800';dialog.style.maxHeight='85vh';
- dialog.innerHTML=`<div class="space-y-3"><h3 class="text-base font-bold text-indigo-900">${advEscape(cls.name)} · ${advEscape(cs.subject)} — Teaching Medium</h3><p class="text-xs text-slate-600">මාධ්‍ය 2 හෝ 3ක් තෝරන්න. එක් මාධ්‍යයකට ගුරුවරුන් 1–3ක් සහ වෙනම කාමරයක්. Single medium සඳහා සාමාන්‍ය පැවරීම භාවිත කරන්න. මෙම කවුළුව වෙනම Save වේ.</p><div class="mm-groups space-y-2"></div><p class="mm-error text-xs text-red-700" role="alert"></p><div class="flex flex-wrap gap-2 justify-end"><button type="button" class="mm-cancel px-3 py-2 rounded-lg bg-slate-100 text-xs font-bold">Cancel</button>${old?.mode==='PARALLEL_MEDIUM'?'<button type="button" class="mm-clear px-3 py-2 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold">Remove parallel rule</button>':''}<button type="button" class="mm-save px-3 py-2 rounded-lg bg-indigo-700 text-white text-xs font-bold">Save Mediums</button></div></div>`;
+ dialog.innerHTML=`<div class="space-y-3"><h3 class="text-base font-bold text-indigo-900">${advEscape(cls.name)} · ${advEscape(cs.subject)} — Teaching Medium</h3><p class="text-xs text-slate-600">මාධ්‍ය 2 හෝ 3ක් තෝරා ඒ ඒ මාධ්‍යයට ගුරුවරුන් මෙතැනින්ම එක් කරන්න. සියලු පැවරීම් එකවර Save කරන්න. Room ID අවශ්‍ය නොවේ.</p><div class="mm-groups space-y-2"></div><p class="mm-error text-xs text-red-700" role="alert"></p><div class="flex flex-wrap gap-2 justify-end"><button type="button" class="mm-cancel px-3 py-2 rounded-lg bg-slate-100 text-xs font-bold">Cancel</button>${old?.mode==='PARALLEL_MEDIUM'?'<button type="button" class="mm-clear px-3 py-2 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold">Remove parallel rule</button>':''}<button type="button" class="mm-save px-3 py-2 rounded-lg bg-indigo-700 text-white text-xs font-bold">Save Mediums</button></div></div>`;
  const existing=old?.mode==='PARALLEL_MEDIUM'?Object.values(old.groups||{}):[];
  for(const medium of [...new Set([...allowed,...existing.map(g=>g.medium)])]){
   const g=existing.find(x=>x.medium===medium),ids=advIds(g?.teacherIds||Object.values(g?.dayTeachers||{}).flatMap(advIds));
   const box=document.createElement('section');box.className='mm-group border rounded-xl p-3 space-y-2';box.dataset.medium=medium;
-  box.innerHTML=`<label class="flex gap-2 items-center text-xs font-bold"><input type="checkbox" class="mm-enabled" ${g?'checked':''}>${advEscape(medium)} Medium</label><div class="mm-fields space-y-2"><label class="block text-xs">Room ID<input class="mm-room block w-full border rounded-lg p-2" value="${advEscape(g?.roomId||'')}" placeholder="Unique room code"></label><label class="block text-xs">Teacher Type<select class="mm-count block w-full border rounded-lg p-2"><option value="1">Single</option><option value="2">Core-2</option><option value="3">Core-3</option></select></label><div class="mm-teachers space-y-1"></div></div>`;
+  box.innerHTML=`<label class="flex gap-2 items-center text-xs font-bold"><input type="checkbox" class="mm-enabled" ${g||(!existing.length&&allowed.length===2)?'checked':''}>${advEscape(medium)} Medium</label><div class="mm-fields space-y-2"><label class="block text-xs">Teacher Type<select class="mm-count block w-full border rounded-lg p-2"><option value="1">Single</option><option value="2">Core-2</option><option value="3">Core-3</option></select></label><div class="mm-teachers space-y-1"></div></div>`;
   const count=box.querySelector('.mm-count');count.value=String(Math.max(1,Math.min(3,ids.length||1)));const list=box.querySelector('.mm-teachers');
   for(let i=0;i<3;i++){const s=document.createElement('select');s.className='mm-teacher block w-full border rounded-lg p-2 text-xs';s.setAttribute('aria-label',medium+' Teacher '+(i+1));s.append(new Option('— Select teacher —',''));for(const t of teachers.filter(t=>t.isActive!==false&&advCanTeachMedium(t.id,medium)).sort(v7TeacherSort)){s.append(new Option(`${t.schoolNo||''} ${t.name} [${getTeacherWorkloadCount(t.id)}]`,t.id));}s.value=ids[i]||'';list.append(s);}
   const sync=()=>{box.querySelector('.mm-fields').hidden=!box.querySelector('.mm-enabled').checked;[...list.children].forEach((s,i)=>{s.style.display=i<Number(count.value)?'block':'none';});};count.onchange=sync;box.querySelector('.mm-enabled').onchange=sync;sync();dialog.querySelector('.mm-groups').append(box);
@@ -17317,7 +17318,7 @@ function mmOpen(classId,subjectId){
   if(!schoolClasses.includes(cls)||!curriculumSubjects.includes(cs))throw Error('Data changed. Close and reopen this editor.');
   if((masterSchedule||[]).some(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===key||Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===key))))throw Error('Clear existing periods for this class/subject first. Locked periods are preserved.');
   if(!clear&&((cls.combinedSubjectGroups?.[key]&&cls.combinedSubjectGroups[key]!=='none')||(window.combinedCurriculumSubjects||[]).some(b=>cleanGradeNum(b.grade)===cleanGradeNum(cs.grade)&&advIds(b.subjects).some(s=>cleanSubjectKey(s)===key))))throw Error('Parallel medium cannot be used with combined/basket subjects yet.');
-  const groups=[...dialog.querySelectorAll('.mm-group')].filter(b=>b.querySelector('.mm-enabled').checked).map(b=>({groupId:cls.id+'-'+b.dataset.medium,medium:b.dataset.medium,roomId:b.querySelector('.mm-room').value.trim(),teacherIds:[...b.querySelectorAll('.mm-teacher')].slice(0,Number(b.querySelector('.mm-count').value)).map(s=>s.value)}));
+  const groups=[...dialog.querySelectorAll('.mm-group')].filter(b=>b.querySelector('.mm-enabled').checked).map(b=>({groupId:cls.id+'-'+b.dataset.medium,medium:b.dataset.medium,roomId:"",teacherIds:[...b.querySelectorAll('.mm-teacher')].slice(0,Number(b.querySelector('.mm-count').value)).map(s=>s.value)}));
   if(!clear){mmValidate(groups,allowed);const previous=advRuleIds(old).concat(advIds(getAssignedTeacherIdForClass(cls,cs.subject))).map(advKey);for(const id of groups.flatMap(g=>g.teacherIds)){const load=getTeacherWorkloadCount(id)+(previous.includes(advKey(id))?0:Number(cs.maxWeekly)||0);if(load>40)throw Error('Teacher workload exceeds 40 periods: '+id);}}
   if(!confirm(clear?'Remove parallel assignment and leave this class unassigned?':'Save these medium assignments? Unsaved changes in the previous assignment window will be discarded.'))return;
   dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
