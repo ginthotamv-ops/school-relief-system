@@ -9836,6 +9836,8 @@ window.removeTimetableSlot = removeTimetableSlot;
       const rows = [];
 
       const gradeFilter = v7FilterOptions("classManagementGrade", classContactGrades().map(g=>[String(g),"Grade "+g]));
+      const gradePdfButton = document.getElementById("classSelectedGradePdfBtn");
+      if (gradePdfButton) gradePdfButton.disabled = !gradeFilter || !schoolClasses.some(c=>Number(c.grade)===Number(gradeFilter));
       schoolClasses.filter(c=>!gradeFilter || Number(c.grade)===Number(gradeFilter)).sort(v7ClassSort).forEach(c => {
         const teacher = teachers.find(t => t.id === c.classTeacherId);
         rows.push(`
@@ -17168,7 +17170,8 @@ async function saveTeacherSectionsManager(){
 // Class management: independent grade filter, PDF and user-controlled WhatsApp queue.
 function classContactGrades(){return [...new Set([...gradeSettings.map(g=>Number(g.grade)),...schoolClasses.map(c=>Number(c.grade))].filter(Number.isFinite))].sort((a,b)=>a-b);}
 async function downloadClassTeacherPDF(all){
-  const grade=all?'':document.getElementById('classManagementGrade').value;
+  const grade=all?'':document.getElementById('classManagementGrade')?.value;
+  if(!all && (!grade || !classContactGrades().some(g=>String(g)===grade))){alert('කරුණාකර ශ්‍රේණියක් තෝරන්න.');return;}
   const rows=schoolClasses.filter(c=>!grade||Number(c.grade)===Number(grade)).slice().sort(v7ClassSort);
   if(!rows.length){alert('No classes to export.');return;}
   if(typeof html2pdf!=='function'){alert('PDF library unavailable. Check internet connection.');return;}

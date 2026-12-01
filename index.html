@@ -1131,7 +1131,6 @@
             <button type="button" onclick="triggerClassCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3.5 rounded-lg shadow transition flex items-center gap-1.5">
               <i class="fa-solid fa-file-csv"></i> 📤 CSV Upload කරන්න
             </button>
-            <button type="button" onclick="downloadClassTeacherPDF(false)" class="bg-indigo-700 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – තෝරාගත් ශ්‍රේණිය</button>
             <button type="button" onclick="downloadClassTeacherPDF(true)" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – සියලු පන්තිභාර ගුරුවරුන්</button>
             <button type="button" onclick="openClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold"><i class="fa-brands fa-whatsapp"></i> WhatsApp Message</button>
             <input type="file" id="classCsvFileInput" accept=".csv" onchange="handleClassCSVUpload(event)" class="hidden">
@@ -1163,6 +1162,7 @@
           </form>
           <div class="my-3 flex flex-wrap items-end gap-3 p-3 rounded-xl border bg-slate-50">
             <label class="text-xs font-bold">ශ්‍රේණිය තෝරන්න<select id="classManagementGrade" data-all="සියලු ශ්‍රේණි" onchange="renderClassesList()" class="block border rounded-lg p-2 mt-1 bg-white min-w-[150px]"><option value="">සියලු ශ්‍රේණි</option></select></label>
+            <button type="button" id="classSelectedGradePdfBtn" onclick="downloadClassTeacherPDF(false)" disabled title="පන්තිභාර ගුරුවරුන්ගේ ලැයිස්තුව සඳහා ශ්‍රේණියක් තෝරන්න" class="bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"><i class="fa-solid fa-file-pdf mr-1"></i> PDF – තෝරාගත් ශ්‍රේණිය</button>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -2549,7 +2549,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=class-contact-v1"></script>
+  <script src="timetable_parallel_medium.js?v=class-contact-v2"></script>
 
   
  
