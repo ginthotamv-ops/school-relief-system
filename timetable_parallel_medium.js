@@ -17185,8 +17185,29 @@ async function downloadClassTeacherPDF(all){
     add(['#','පන්තිය','ශ්‍රේණිය','ගුරු අංකය','පන්තිභාර ගුරුවරයා'],true);
     rows.slice(offset,offset+22).forEach((c,i)=>{const t=teachers.find(t=>String(t.id)===String(c.classTeacherId));add([offset+i+1,c.name,c.grade,t?.schoolNo||'—',t?.name||'පත් කර නොමැත']);});page.append(table);root.append(page);
   }
-  const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;z-index:-1;pointer-events:none;background:white';host.append(root);document.body.append(host);
-  try{if(document.fonts)await document.fonts.ready;await html2pdf().set({margin:10,filename:'Class_Teachers_'+(grade?'Grade_'+grade:'All')+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr']}}).from(root).save();}catch(e){console.error(e);alert('PDF export failed.');}finally{host.remove();}
+  // html2pdf mounts its own visible-layout clone. Do not put the source behind the body.
+  root.style.width='100%';
+  root.style.visibility='visible';
+  root.style.opacity='1';
+  try {
+    if(document.fonts){
+      await document.fonts.load('400 11px "Noto Sans Sinhala"','පන්තිභාර ගුරුවරුන්');
+      await document.fonts.load('700 18px "Noto Sans Sinhala"','පන්තිභාර ගුරුවරුන්');
+      await document.fonts.ready;
+    }
+    const worker=html2pdf().set({margin:10,filename:'Class_Teachers_'+(grade?'Grade_'+grade:'All')+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr']}}).from(root);
+    // Capture and validate before saving; never silently download an entirely blank PDF.
+    await worker.toCanvas();
+    const canvas=await worker.get('canvas');
+    if(!canvas || !canvas.width || !canvas.height)throw Error('Empty PDF canvas');
+    const ctx=canvas.getContext('2d');
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    let ink=false;
+    for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]>0 && Math.min(pixels[i],pixels[i+1],pixels[i+2])<180){ink=true;break;}}
+    if(!ink)throw Error('Blank PDF canvas');
+    await worker.toPdf().save();
+  }catch(e){console.error('Class teacher PDF export:',e);alert('PDF සෑදීම අසාර්ථකයි. පිටුව Refresh කර නැවත උත්සාහ කරන්න.');}
+
 }
 let classWaQueue=[];let classWaOpened=new Set();let classWaRecipientCount=0;
 function classWaRecipients(scope,grade,individual){
