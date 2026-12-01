@@ -12847,13 +12847,56 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
     window.renderCurriculumTable = renderCurriculumTable;
     
     
-function handleDeleteCurriculum(id) {
-  const cs=curriculumSubjects.find(c=>String(c.id)===String(id)); if(!cs)return;
-  const refs=v32SubjectRefs(cs);
-  if(refs.assigned||refs.slots.length||refs.gradeSlots.length||refs.advanced){alert('Clear existing subject assignments and periods before deleting this subject.');return;}
-  if(!confirm('මෙම විෂය සැකසුම මකා දැමීමට අවශ්‍ය බව විශ්වාසද?'))return;
-  curriculumSubjects.splice(curriculumSubjects.indexOf(cs),1);
-  saveAllToStorage();renderCurriculumTable();renderClassTimetableGrid();renderGradeMasterGrid();renderIndividualTeacherSchedule();onTeacherSectionCheckboxesChange();
+// Subject deletion: grade-scoped, preserve locked and shared teaching events.
+let subjectDeleteRunning = false;
+function buildSubjectDeletePlan(cs) {
+  const grade = cleanGradeNum(cs.grade), key = cleanSubjectKey(cs.subject);
+  if (!grade || !key) throw Error('Invalid grade or subject.');
+  const classes = v32SubjectClasses(cs);
+  const aliases = new Set(classes.flatMap(c => [c.id,c.name].filter(Boolean).flatMap(id => [`${String(id).trim()}___${key}`,makeAllocKey(id,key)])));
+  const match = s => cleanSubjectKey(s) === key;
+  const configs = [...(window.combinedCurriculumSubjects || []), ...JSON.parse(localStorage.getItem('sch_combined_subjects_v1') || '[]')];
+  const combined = configs.filter(b => cleanGradeNum(b.grade) === grade && (Object.values(b.subjects || {}).some(match) || match(b.name)));
+  const combinedIds = new Set(combined.map(b => b.id));
+  const slots = masterSchedule.filter(s => classes.includes(advClass(s.classId)) && (match(s.subject) || Object.values(s.basketItems || {}).some(b => match(b.subject)) || Object.values(s.subList || {}).some(match) || combinedIds.has(s.combinedSubjectId)));
+  const gradeSlots = gradeMasterSchedule.filter(s => cleanGradeNum(s.grade) === grade && (match(s.subject) || Object.values(s.basketSubjects || {}).some(match) || combinedIds.has(s.combinedSubjectId)));
+  if ([...slots,...gradeSlots].some(s => s.isLocked || s.locked)) throw Error('අදාළ Locked periods පළමුව Unlock කරන්න. කිසිදු දත්තයක් මකා නැත.');
+  const clusters = JSON.parse(localStorage.getItem('sch_cluster_groups_v1') || '{}') || {};
+  if (combined.length || [...slots,...gradeSlots].some(s => s.isBasket || s.isCombined || s.combinedSubjectId || Object.values(s.basketItems || {}).length || Object.values(s.basketSubjects || {}).length) || classes.some(c => Object.entries(c.combinedSubjectGroups || {}).some(([k,v]) => match(k) && v && v !== 'none')) || [...aliases].some(k => clusters[k] && clusters[k] !== 'none')) throw Error('මෙම විෂය Basket / Combined Group එකකට සම්බන්ධයි. අනෙක් විෂයන් ආරක්ෂා කිරීමට පළමුව එම සම්බන්ධතාව ඉවත් කරන්න. කිසිදු දත්තයක් මකා නැත.');
+  const allocations = {...v3ReadAllocations(), ...(window.classSubjectAllocations || {})};
+  // Do not erase an allocation if a legacy sanitized key is shared with another subject.
+  for (const c of schoolClasses) for (const other of curriculumSubjects) {
+    if (cleanGradeNum(c.grade) !== cleanGradeNum(other.grade) || (classes.includes(c) && match(other.subject))) continue;
+    for (const id of [c.id,c.name].filter(Boolean)) if (aliases.has(makeAllocKey(id,cleanSubjectKey(other.subject))) && Object.hasOwn(allocations,makeAllocKey(id,cleanSubjectKey(other.subject)))) throw Error('Shared legacy allocation key. Review assignments first.');
+  }
+  return {classes, aliases, slots, gradeSlots, allocations, clusters, match};
+}
+async function handleDeleteCurriculum(id) {
+  if (subjectDeleteRunning) return;
+  const cs = curriculumSubjects.find(c => String(c.id) === String(id));
+  if (!cs) return;
+  let plan;
+  try { plan = buildSubjectDeletePlan(cs); } catch(e) { alert(e.message); return; }
+  if (!confirm(`Clear & Delete — Grade ${cs.grade} / ${cs.subject}\n\nමෙම විෂයේ ගුරු පැවරුම් සහ Advanced assignments, පන්ති කාලච්ඡේද ${plan.slots.length} හා ශ්‍රේණි කාලච්ඡේද ${plan.gradeSlots.length} ඉවත් වේ.\nවෙනත් ශ්‍රේණි හා විෂයන් රඳවා තබයි.\n\nමෙය ආපසු හැරවිය නොහැක. ඉදිරියට යන්නද?`)) return;
+  subjectDeleteRunning = true;
+  try {
+    for (const c of plan.classes) for (const field of ['subjectTeachers','advancedTeacherRules','combinedSubjectGroups']) for (const k of Object.keys(c[field] || {})) if (plan.match(k)) delete c[field][k];
+    for (const k of plan.aliases) { delete plan.allocations[k]; delete plan.clusters[k]; }
+    window.classSubjectAllocations = plan.allocations;
+    localStorage.setItem('sch_permanent_allocations_v1',JSON.stringify(plan.allocations));
+    localStorage.setItem('sch_cluster_groups_v1',JSON.stringify(plan.clusters));
+    v3AllocationRaw = undefined; v3AllocationParsed = undefined;
+    const slots = new Set(plan.slots), gradeSlots = new Set(plan.gradeSlots);
+    masterSchedule = masterSchedule.filter(s => !slots.has(s));
+    gradeMasterSchedule = gradeMasterSchedule.filter(s => !gradeSlots.has(s));
+    curriculumSubjects.splice(curriculumSubjects.indexOf(cs),1);
+    const saved = await saveAllToStorage(true);
+    alert(saved === 'cloud' ? 'Clear & Delete: Firebase saved.' : 'Clear & Delete: Saved locally only.');
+  } catch(e) { console.error(e); alert('Delete/save failed: '+e.message+' — check local data and Firebase before retrying.'); }
+  finally {
+    subjectDeleteRunning = false;
+    for (const fn of [renderCurriculumTable,renderClassTimetableGrid,renderGradeMasterGrid,renderGradeTimetableGrid,renderIndividualTeacherSchedule,onTeacherSectionCheckboxesChange]) { try { fn(); } catch(e) { console.warn(e); } }
+  }
 }
 
     
