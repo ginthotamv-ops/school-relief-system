@@ -37,6 +37,7 @@ function coreBuildRow(row,cls,cs) {
   details.querySelector('summary').title='Advanced teaching days'; row.appendChild(details);
 }
 function corePrepareAssignments(cs,rows) {
+  const teacherClashes = new Set();
   const plans=[];const updates=[];const key=cleanSubjectKey(cs.subject);
   for(const row of rows){
     if(!row.dataset.coreManaged)continue;
@@ -104,9 +105,10 @@ function corePrepareAssignments(cs,rows) {
       const sameGroup=isLegitimateSameGroupSession(slot,other);
       const otherItems=Object.values(other.basketItems||{});
       const subjects=(s,id)=> (Object.values(s.basketItems||{}).length?Object.values(s.basketItems):[s]).filter(b=>advHasTeacher(b,id)).map(b=>cleanSubjectKey(b.subject));
-      if(!sameGroup||common.some(id=>!subjects(slot,id).some(sub=>subjects(other,id).includes(sub))))throw Error(slot.classId+' / '+other.classId+': teacher clash on '+slot.day+' period '+slot.period+'. No changes saved.');
+      if(!sameGroup||common.some(id=>!subjects(slot,id).some(sub=>subjects(other,id).includes(sub))))teacherClashes.add([slot.classId,other.classId].sort().join(' / ')+': '+DAYS[normalizeDayNumber(slot.day)]+' — P'+slot.period);
     }
   }
+  if(teacherClashes.size && !confirm('ගුරු ගැටුම් හමු විය ('+teacherClashes.size+').\n\n'+[...teacherClashes].join('\n')+'\n\nOK — ගැටුම් සහිතව ක්‍රියාත්මක කරන්න. පසුව AI ගැටුම් නිරාකරණය භාවිත කරන්න.\nCancel — වෙනස් නොකර ඉවත් වන්න.')) return false;
   for(const u of updates){u.target.teacherId=u.wanted[0] || null;u.target.teacherIds=[...u.wanted];}
   for(const x of plans){x.cls.advancedTeacherRules ||= {};if(x.rule){x.rule.coreTeacherIds=Object.fromEntries(advIds(x.rule.coreTeacherIds).map((id,i)=>['t'+i,id]));x.cls.advancedTeacherRules[key]=x.rule;}else delete x.cls.advancedTeacherRules[key];if(!advIds(x.first.value).length)x.first.value='NONE';}
 }
@@ -11663,7 +11665,7 @@ async function saveSubjectTeachersAssignmentV2() {
     return;
   }
 
-  try { corePrepareAssignments(cs,rows); } catch(e) { alert(e.message); return; }
+  try { if(corePrepareAssignments(cs,rows)===false){closeSubjectTeachersModal();return;} } catch(e) { alert(e.message); return; }
   const groupedMap = {};
   const standaloneList = [];
   const excludedList = [];
