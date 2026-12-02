@@ -1597,8 +1597,16 @@ window.renderReliefAttendance = renderReliefAttendance;
     }
 
     function toggleReliefExemption(id, isExempt) {
-      const t = teachers.find(x => x.id === id);
-      if (t) { t.isExempt = isExempt; saveAllToStorage(); renderReliefAttendance(); }
+      const t = teachers.find(x => String(x.id) === String(id));
+      if (!t) return;
+      t.isExempt = Boolean(isExempt);
+      // Keep the relief engine's mirrored teacher records current immediately.
+      for (const item of (window.schoolTeachers || [])) {
+        if (String(item.id) === String(id)) item.isExempt = t.isExempt;
+      }
+      saveAllToStorage();
+      renderTeachersMasterList();
+      renderReliefAttendance();
     }
 
 // =========================================================================
@@ -10075,15 +10083,7 @@ function renderTeachersMasterList() {
       const rows = [];
 
   // 🟢 1. පාසල් අංකය (1, 2, 3...) අනුපිළිවෙළට ලැයිස්තුව සකස් කිරීම
-  const sortedTeachers = (window.teachers && window.teachers.length > 0 ? window.teachers : (teachers || [])).slice();
-  sortedTeachers.sort((a, b) => {
-    const numA = typeof getTeacherDisplayNumber === "function" ? parseInt(getTeacherDisplayNumber(a), 10) : parseInt(a.schoolNo, 10);
-    const numB = typeof getTeacherDisplayNumber === "function" ? parseInt(getTeacherDisplayNumber(b), 10) : parseInt(b.schoolNo, 10);
-    if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-    if (!isNaN(numA)) return -1;
-    if (!isNaN(numB)) return 1;
-    return String(a.name || "").localeCompare(String(b.name || ""));
-  });
+  const sortedTeachers = (teachers || []).slice().sort(v7TeacherSort);
 
   const workload = v3WorkloadIndex(masterSchedule);
   sortedTeachers.forEach(t => {
@@ -10106,7 +10106,7 @@ function renderTeachersMasterList() {
         <td class="p-2.5">${sectionsBadges}</td>
         <td class="p-2.5 font-black ${isCapped ? 'text-amber-600' : 'text-slate-800'}">${load} / 35</td>
         <td class="p-2.5"><label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" ${t.allowOver35 ? 'checked' : ''} onchange="toggleOver35Allowance('${t.id}', this.checked)" class="w-4 h-4 text-indigo-600 rounded"><span class="text-[11px] font-semibold">Over 35 Allow</span></label></td>
-        <td class="p-2.5"><span class="px-2 py-0.5 text-[10px] font-semibold rounded-full border ${t.isExempt ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">${t.isExempt ? 'Exempt' : 'Active'}</span></td>
+        <td class="p-2.5"><button type="button" data-teacher-id="${advEscape(t.id)}" aria-pressed="${Boolean(t.isExempt)}" title="Relief Exempt / Active මාරු කරන්න" onclick="toggleReliefExemption(this.dataset.teacherId, this.getAttribute('aria-pressed') !== 'true')" class="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg border cursor-pointer transition ${t.isExempt ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'}"><i class="fa-solid ${t.isExempt ? 'fa-toggle-on' : 'fa-toggle-off'}" aria-hidden="true"></i> ${t.isExempt ? 'Exempt' : 'Active'}</button></td>
         <td class="p-2.5 text-center flex justify-center gap-2">
           <button type="button" onclick="editTeacher('${t.id}')" class="text-indigo-600 hover:text-indigo-800 font-bold text-[11px]">Edit</button>
           <button type="button" onclick="handleDeleteTeacher('${t.id}')" class="text-red-600 hover:text-red-800 font-bold text-[11px]">මකන්න</button>
