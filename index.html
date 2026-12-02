@@ -115,7 +115,23 @@
     #classSubjectQuotaTray > div:not(.w-full) > div:last-child > span:first-child { padding: 0 4px; font-size: 10px; line-height: 14px; }
     #classSubjectQuotaTray > div:not(.w-full) > div:last-child > span:last-child { font-size: 8px; line-height: 10px; }
 
-  </style>
+  
+    /* V19: compact teacher registration, scoped to this tab only. */
+    #teachersTab #teacherForm .teacher-details-grid input, #teachersTab #teacherForm .teacher-details-grid select { padding: 5px 7px; min-height: 30px; }
+    #teachersTab #teacherForm .teacher-details-grid label { margin-bottom: 2px; }
+    #teachersTab #dynamicTeacherSections label { gap: 4px; white-space: nowrap; }
+    #teachersTab table { line-height: 1.35; }
+    #teachersTab table th, #teachersTab table td { padding: 5px 6px; vertical-align: middle; }
+    #teachersTab table th { font-size: 11px; white-space: nowrap; }
+    #teachersTab table td:last-child { display: table-cell; white-space: nowrap; }
+    #teachersTab table td:last-child button + button { margin-left: 6px; }
+    #teachersTab #teachersMasterTableBody td:nth-child(5) span { display: inline-block; margin: 1px 2px 1px 0; padding: 0 4px; }
+    #teachersTab #teachersMasterTableBody td:nth-child(8) button { padding: 3px 6px; white-space: nowrap; }
+    #teachersTab #teachersMasterTableBody td:nth-child(7) label { white-space: nowrap; }
+    #teachersTab #teachersMasterTableBody td:nth-child(6) { white-space: nowrap; }
+    @media (min-width: 640px) and (max-width: 1023px) { #teachersTab .teacher-details-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+
+</style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col font-sans">
 
@@ -1206,43 +1222,43 @@
     </div>
 
     <!-- TAB 7: TEACHERS -->
-    <div id="teachersTab" class="hidden space-y-6">
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-        <h2 class="text-lg font-bold text-slate-800 mb-1">ගුරුවරුන් ලියාපදිංචිය, අංශ සහ WhatsApp අංකය</h2>
+    <div id="teachersTab" class="hidden space-y-2">
+      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="text-base font-bold text-slate-800 mb-2">ගුරුවරුන් ලියාපදිංචිය, අංශ සහ WhatsApp අංකය</h2>
 
         <!-- Bulk Upload & Template Actions -->
-        <div class="my-3 p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
+        <div class="my-2 p-2 bg-indigo-50/70 border border-indigo-200 rounded-lg flex flex-wrap items-center justify-between gap-2">
           <div>
             <span class="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
               <i class="fa-solid fa-file-excel text-emerald-600 text-sm"></i> ගුරුවරුන් එකවර ඇතුළත් කිරීම (Bulk Upload)
             </span>
             <p class="text-[11px] text-slate-500">පළමුව Template එක බාගත කර, එහි ගුරු විස්තර පුරවා CSV ගොනුව Upload කරන්න.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="downloadTeacherCSVTemplate()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
-              <i class="fa-solid fa-download"></i> 📥 Template එක බාගත කරන්න
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="downloadTeacherCSVTemplate()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-1.5 px-2.5 rounded-lg shadow transition flex items-center gap-1.5">
+              <i class="fa-solid fa-download"></i> CSV Template
             </button>
-            <button type="button" onclick="triggerTeacherCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3.5 rounded-lg shadow transition flex items-center gap-1.5">
-              <i class="fa-solid fa-file-csv"></i> 📤 CSV Upload කරන්න
+            <button type="button" onclick="triggerTeacherCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-1.5 px-2.5 rounded-lg shadow transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file-csv"></i> CSV Upload
             </button>
-            <button type="button" onclick="downloadTeachersMasterPDF(this)" class="bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
-  <i class="fa-solid fa-file-pdf"></i> ගුරු ලැයිස්තුව Download (PDF)
+            <button type="button" onclick="downloadTeachersMasterPDF(this)" class="bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs py-1.5 px-2.5 rounded-lg shadow transition flex items-center gap-1.5">
+  <i class="fa-solid fa-file-pdf"></i> ගුරු PDF
 </button>
             
-            <button type="button" onclick="openSchoolNoManagerModal()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
-  <i class="fa-solid fa-list-ol"></i> 🔢 වාර්ෂික අංක වෙනස් කිරීම / Clear
+            <button type="button" onclick="openSchoolNoManagerModal()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-1.5 px-2.5 rounded-lg shadow transition flex items-center gap-1.5">
+  <i class="fa-solid fa-list-ol"></i> වාර්ෂික අංක / Clear
 </button>
-            <button type="button" onclick="openTeacherSectionsManager()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5"><i class="fa-solid fa-layer-group"></i> අයත් අංශ වෙනස් කිරීම</button>
+            <button type="button" onclick="openTeacherSectionsManager()" class="bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs py-1.5 px-2.5 rounded-lg shadow transition flex items-center gap-1.5"><i class="fa-solid fa-layer-group"></i> අයත් අංශ වෙනස් කිරීම</button>
             
             <input type="file" id="teacherCsvFileInput" accept=".csv" onchange="handleTeacherCSVUpload(event)" class="hidden">
           </div>
         </div>
       
         
-        <form id="teacherForm" onsubmit="handleSaveTeacher(event)" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4 mb-6">
+        <form id="teacherForm" onsubmit="handleSaveTeacher(event)" class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2 mb-3">
           <input type="hidden" id="editTeacherId" value="">
 <div class="flex flex-wrap gap-3 items-center text-xs font-bold"><span>ඉගැන්විය හැකි මාධ්‍ය:</span><label class="inline-flex gap-1 items-center"><input type="checkbox" class="mm-teacher-medium" value="SINHALA"> සිංහල</label><label class="inline-flex gap-1 items-center"><input type="checkbox" class="mm-teacher-medium" value="ENGLISH"> English</label><label class="inline-flex gap-1 items-center"><input type="checkbox" class="mm-teacher-medium" value="TAMIL"> தமிழ்</label></div>
-          <div class="teacher-details-grid grid gap-3">
+          <div class="teacher-details-grid grid gap-2">
             <div class="min-w-0">
               <label class="text-xs font-bold text-slate-700 block mb-1">පාසල් ගුරු අංකය (වාර්ෂික):</label>
               <input type="text" id="newTeacherSchoolNo" placeholder="උදා: 05 හෝ 124" required class="w-full p-2 border rounded-lg text-xs bg-white font-bold text-indigo-900 border-indigo-200">
@@ -1265,15 +1281,14 @@
             </div>
           </div>
           <div>
-            <label class="text-xs font-bold text-slate-700 block mb-1.5">ගුරුවරයාට අදාළ අංශ තෝරන්න (Checkboxes):</label>
-            <div class="flex justify-end mb-2"><button type="button" onclick="openGradeGroupEditor()" class="text-xs font-bold text-indigo-700 border border-indigo-200 rounded-lg px-3 py-2">+ Manage Grade Groups</button></div>
-            <div id="dynamicTeacherSections" class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-2.5 bg-white border border-slate-200 rounded-lg"></div>
+            <div class="flex flex-wrap items-center justify-between gap-1 mb-1"><label class="text-xs font-bold text-slate-700">ගුරුවරයාට අදාළ අංශ:</label><button type="button" onclick="openGradeGroupEditor()" class="text-xs font-bold text-indigo-700 border border-indigo-200 rounded-lg px-2 py-1">+ Manage Grade Groups</button></div>
+            <div id="dynamicTeacherSections" class="flex flex-wrap items-center gap-x-3 gap-y-1 p-2 bg-white border border-slate-200 rounded-lg"></div>
           </div>
           <div class="flex justify-end gap-2">
-            <button type="submit" id="teacherSubmitBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 px-6 rounded-lg shadow transition">
+            <button type="submit" id="teacherSubmitBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-1.5 px-4 rounded-lg shadow transition">
               <i class="fa-solid fa-user-plus"></i> ගුරුවරයා එක් කරන්න
             </button>
-            <button type="button" id="teacherCancelEditBtn" onclick="cancelTeacherEdit()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-2.5 px-4 rounded-lg transition">
+            <button type="button" id="teacherCancelEditBtn" onclick="cancelTeacherEdit()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-1.5 px-3 rounded-lg transition">
               අවලංගු
             </button>
           </div>
