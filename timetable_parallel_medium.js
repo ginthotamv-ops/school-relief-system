@@ -12827,7 +12827,7 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
           <tr class="border-b hover:bg-slate-50/80 transition">
             <td class="p-2.5 font-bold text-indigo-700 text-xs whitespace-nowrap">Grade ${cs.grade}</td>
             <td class="p-2.5 font-bold text-slate-500 text-xs whitespace-nowrap">${secName}</td>
-            <td class="p-2.5 font-bold text-slate-800 text-xs">${advEscape(cs.subject)} ${mmCurriculumSummary(cs,classesOfGrade)} ${(classesOfGrade||[]).some(c=>advRule(c,cs.subject)?.enabled)?'<span class="text-indigo-600 text-[10px]">Advanced</span>':''}</td>
+            <td class="p-2.5 font-bold text-slate-800 text-xs">${advEscape(cs.subject)}</td>
             <td class="p-2.5 font-bold text-slate-600 text-xs whitespace-nowrap">${cs.maxWeekly} Periods</td>
             <td class="p-2.5 text-center whitespace-nowrap">${typeBadge}</td>
             <td class="p-2.5 text-center font-bold text-indigo-700">${coreLabel(cs)}</td>
@@ -17324,11 +17324,11 @@ function mmOpen(classId,subjectId){
  const fail=msg=>dialog.querySelector('.mm-error').textContent=msg;
  const persist=async(clear)=>{try{
   if(!schoolClasses.includes(cls)||!curriculumSubjects.includes(cs))throw Error('Data changed. Close and reopen this editor.');
-  if((masterSchedule||[]).some(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===key||Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===key))))throw Error('Clear existing periods for this class/subject first. Locked periods are preserved.');
   if(!clear&&((cls.combinedSubjectGroups?.[key]&&cls.combinedSubjectGroups[key]!=='none')||(window.combinedCurriculumSubjects||[]).some(b=>cleanGradeNum(b.grade)===cleanGradeNum(cs.grade)&&advIds(b.subjects).some(s=>cleanSubjectKey(s)===key))))throw Error('Parallel medium cannot be used with combined/basket subjects yet.');
   const groups=[...dialog.querySelectorAll('.mm-group')].filter(b=>b.querySelector('.mm-enabled').checked).map(b=>({groupId:cls.id+'-'+b.dataset.medium,medium:b.dataset.medium,roomId:"",teacherIds:[...b.querySelectorAll('.mm-teacher')].slice(0,Number(b.querySelector('.mm-count').value)).map(s=>s.value)})).filter(g=>g.teacherIds.some(Boolean));
   if(!clear && !groups.length){if(old?.mode==='PARALLEL_MEDIUM')throw Error('Use Remove parallel rule to return to normal assignment.');close();return;}
   if(!clear){mmValidate(groups,allowed,requiredCount);const previous=advRuleIds(old).concat(advIds(getAssignedTeacherIdForClass(cls,cs.subject))).map(advKey);for(const id of groups.flatMap(g=>g.teacherIds)){const load=getTeacherWorkloadCount(id)+(previous.includes(advKey(id))?0:Number(cs.maxWeekly)||0);if(load>40)throw Error('Teacher workload exceeds 40 periods: '+id);}}
+  const periodPlan=mmPlanExistingPeriods(cls,cs,clear?[]:groups);
   if(!confirm(clear?'Remove parallel assignment and leave this class unassigned?':'Save these medium assignments? Unsaved changes in the previous assignment window will be discarded.'))return;
   dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
   cls.advancedTeacherRules ||= {};cls.subjectTeachers ||= {};
@@ -17338,18 +17338,37 @@ function mmOpen(classId,subjectId){
   const alloc={...v3ReadAllocations(),...(window.classSubjectAllocations||{})};for(const id of new Set([cls.id,cls.name].filter(Boolean))){alloc[id+'___'+key]=first;alloc[makeAllocKey(id,key)]=first;}
   window.classSubjectAllocations=alloc;localStorage.setItem('sch_permanent_allocations_v1',JSON.stringify(alloc));v3AllocationRaw=undefined;
   cs.teacherIds=v7TeacherIds(cs);
-  const result=await saveAllToStorage(true);close();renderCurriculumTable();openSubjectTeachersModal(cs.id);renderClassTimetableGrid();renderIndividualTeacherSchedule();alert(result==='cloud'?'Medium assignments saved to Firebase.':'Medium assignments saved locally only.');
+  for(const {slot,next} of periodPlan){Object.assign(slot,next);if(clear)delete slot.parallelGroups;}
+  const pending=saveAllToStorage(true);
+  renderCurriculumTable();renderClassTimetableGrid();renderIndividualTeacherSchedule();renderGradeMasterGrid();renderGradeTimetableGrid();
+  const result=await pending;close();renderCurriculumTable();openSubjectTeachersModal(cs.id);renderClassTimetableGrid();renderIndividualTeacherSchedule();renderGradeTimetableGrid();alert(result==='cloud'?'Medium assignments saved to Firebase.':'Medium assignments saved locally only.');
  }catch(e){fail(e.message);dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}};
  dialog.querySelector('.mm-save').onclick=()=>persist(false);const clear=dialog.querySelector('.mm-clear');if(clear)clear.onclick=()=>persist(true);document.body.append(dialog);dialog.showModal();
 }
 
 // Class-specific medium and teacher summary (no grade-wide medium dependency).
-function mmCurriculumSummary(cs,classes){
- return '<div class="mt-1 space-y-1 font-normal text-[10px] text-slate-600">'+classes.map(cls=>{
-  const primary=getAssignedTeacherIdForClass(cls,cs.subject);if(advKey(primary)==='excluded')return '';
-  const rule=advRule(cls,cs.subject);let entries=[];
-  if(rule?.enabled&&rule.mode==='PARALLEL_MEDIUM')entries=Object.values(rule.groups||{}).flatMap(g=>advIds(g.teacherIds||Object.values(g.dayTeachers||{}).flatMap(advIds)).map(id=>({id,medium:g.medium})));
-  else entries=advIds(rule?.enabled?advRuleIds(rule):primary).map(id=>({id,medium:''}));
-  return '<div><b>'+advEscape(cls.name||cls.id)+'</b>: '+(entries.length?entries.map((x,i)=>'Teacher '+(i+1)+(x.medium?' ('+advEscape(x.medium)+')':'')+': '+advEscape((teachers||[]).find(t=>advKey(t.id)===advKey(x.id))?.name||x.id)).join(' / '):'No teacher')+'</div>';
- }).join('')+'</div>';
+// V8: validate all affected periods before changing assignments or timetable data.
+function mmPlanExistingPeriods(cls,cs,groups){
+ const key=cleanSubjectKey(cs.subject), ids=advCanonical(groups.flatMap(g=>g.teacherIds)), plan=[];
+ for(const slot of masterSchedule||[]){
+  if(advClass(slot.classId)!==cls)continue;
+  const basket=Object.values(slot.basketItems||{});
+  if(cleanSubjectKey(slot.subject)!==key&&!basket.some(b=>cleanSubjectKey(b.subject)===key))continue;
+  if(basket.length||slot.isBasket||slot.isCombined||slot.combinedSubjectId)throw Error(cls.name+': existing combined/basket periods require separate editing. No changes saved.');
+  const next={...slot,teacherId:ids[0]||null,teacherIds:[...ids]};
+  if(groups.length)next.parallelGroups=groups.map(g=>({...g,teacherIds:advCanonical(g.teacherIds)}));else delete next.parallelGroups;
+  plan.push({slot,next});
+ }
+ const replacements=new Map(plan.map(p=>[p.slot,p.next]));
+ const proposed=(masterSchedule||[]).map(s=>replacements.get(s)||s);
+ for(const {next} of plan){
+  for(const other of proposed){
+   if(other===next||normalizeDayNumber(other.day)!==normalizeDayNumber(next.day)||Number(other.period)!==Number(next.period))continue;
+   const clash=ids.find(id=>advHasTeacher(other,id));
+   if(clash){const name=teachers.find(t=>advKey(t.id)===advKey(clash))?.name||clash;throw Error(`${name}: ${DAYS[normalizeDayNumber(next.day)]||next.day}, period ${next.period}, ${cls.name} / ${other.classId}. Teacher clash. No changes saved.`);}
+  }
+ }
+ const before=v3WorkloadIndex(masterSchedule),after=v3WorkloadIndex(proposed);
+ for(const id of ids){const t=teachers.find(t=>advKey(t.id)===advKey(id));const limit=t?.allowOver35?40:35;if(after.weekly(id)>limit&&after.weekly(id)>before.weekly(id))throw Error(`${t?.name||id}: weekly timetable exceeds ${limit} periods. No changes saved.`);}
+ return plan;
 }
