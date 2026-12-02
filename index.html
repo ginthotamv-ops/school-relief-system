@@ -1147,71 +1147,102 @@
     </div>
 
     <!-- TAB 6: GRADE & CLASS SETTINGS -->
-    <div id="gradeSettingsTab" class="hidden space-y-6">
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-        <h2 class="text-lg font-bold text-slate-800 mb-1">ශ්‍රේණි On/Off, පන්ති සහ පන්තිභාර ගුරුවරුන් පත් කිරීම</h2>
-        <div class="flex justify-end mb-3"><button type="button" onclick="openGradeGroupEditor()" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">+ ශ්‍රේණි කාණ්ඩ සකසන්න (Manage Groups)</button></div>
-        <div id="dynamicGradeGroups" class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6"></div>
-        <div class="pt-4 border-t border-slate-200">
-          <h3 class="text-sm font-bold text-slate-700 mb-3" id="classFormHeading">නව පන්තියක් ඇතුළත් කිරීම</h3>
+    <div id="gradeSettingsTab" class="hidden space-y-4">
+      <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800 leading-tight">ශ්‍රේණි On/Off, පන්ති සහ පන්තිභාර ගුරුවරුන් පත් කිරීම</h2>
+            <p class="text-xs text-slate-500 mt-1">ශ්‍රේණි සක්‍රීය කිරීම, පන්ති කළමනාකරණය සහ පන්තිභාර ගුරුවරුන් පත් කිරීම සඳහා සංක්ෂිප්ත පාලක පුවරුව.</p>
+          </div>
+          <button type="button" onclick="openGradeGroupEditor()" class="self-start bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm transition whitespace-nowrap">
+            <i class="fa-solid fa-layer-group mr-1.5"></i> + ශ්‍රේණි කාණ්ඩ සකසන්න (Manage Groups)
+          </button>
+        </div>
+
+        <div id="dynamicGradeGroups" class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4"></div>
+
+        <div class="pt-4 border-t border-slate-200 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-slate-700" id="classFormHeading">නව පන්තියක් ඇතුළත් කිරීම</h3>
+          </div>
 
           <!-- Classes Bulk Actions & Export Bar -->
-        <div class="my-4 p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <span class="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-              <i class="fa-solid fa-file-excel text-emerald-600 text-sm"></i> පන්ති සහ ගුරුවරුන් Bulk Upload & Export
-            </span>
-            <p class="text-[11px] text-slate-500">පන්ති යාවත්කාලීන කිරීමට හෝ අලුතින් දැමීමට CSV ගොනුව Upload කරන්න (ගුරු නම දත්ත සමුදායේ තිබිය යුතුය).</p>
+          <div class="p-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-white">
+            <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+              <div class="min-w-0">
+                <span class="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                  <i class="fa-solid fa-file-excel text-emerald-600 text-sm"></i> පන්ති සහ ගුරුවරුන් Bulk Upload & Export
+                </span>
+                <p class="text-[11px] text-slate-500 mt-1">පන්ති දත්ත CSV මඟින් Import / Export කර ඉක්මනින් යාවත්කාලීන කරන්න. Upload කිරීමේදී ගුරු නම දත්ත සමුදායේ තිබිය යුතුය.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="exportClassesToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-file-export"></i> CSV Download
+                </button>
+                <button type="button" onclick="downloadClassCSVTemplate()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-download"></i> Template
+                </button>
+                <button type="button" onclick="triggerClassCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-file-csv"></i> CSV Upload
+                </button>
+                <button type="button" onclick="downloadClassTeacherPDF(true)" class="bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl px-3 py-2 text-xs font-bold shadow-sm transition">
+                  <i class="fa-solid fa-file-pdf mr-1.5"></i> PDF – සියලු පන්තිභාර ගුරුවරුන්
+                </button>
+                <button type="button" onclick="openClassWhatsApp()" class="bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl px-3 py-2 text-xs font-bold shadow-sm transition whitespace-nowrap">
+                  <i class="fa-brands fa-whatsapp mr-1.5"></i> WhatsApp Message
+                </button>
+                <input type="file" id="classCsvFileInput" accept=".csv" onchange="handleClassCSVUpload(event)" class="hidden">
+              </div>
+            </div>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="exportClassesToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
-              <i class="fa-solid fa-file-export"></i> 📊 දැනට ඇති පන්ති Download (CSV)
-            </button>
-            <button type="button" onclick="downloadClassCSVTemplate()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
-              <i class="fa-solid fa-download"></i> 📥 Template එක බාගත කරන්න
-            </button>
-            <button type="button" onclick="triggerClassCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3.5 rounded-lg shadow transition flex items-center gap-1.5">
-              <i class="fa-solid fa-file-csv"></i> 📤 CSV Upload කරන්න
-            </button>
-            <button type="button" onclick="downloadClassTeacherPDF(true)" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">PDF – සියලු පන්තිභාර ගුරුවරුන්</button>
-            <button type="button" onclick="openClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold"><i class="fa-brands fa-whatsapp"></i> WhatsApp Message</button>
-            <input type="file" id="classCsvFileInput" accept=".csv" onchange="handleClassCSVUpload(event)" class="hidden">
-          </div>
-        </div>
-       
-          <form id="classForm" onsubmit="handleSaveClass(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end mb-4">
+
+          <form id="classForm" onsubmit="handleSaveClass(event)" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
             <input type="hidden" id="editClassId" value="">
-            <div>
+            <div class="xl:col-span-3">
               <label class="text-xs font-bold text-slate-600 block mb-1">ශ්‍රේණිය:</label>
-              <select id="newClassGradeSelect" class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
+              <select id="newClassGradeSelect" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-white font-semibold"></select>
             </div>
-            <div>
+            <div class="xl:col-span-3">
               <label class="text-xs font-bold text-slate-600 block mb-1">පන්තියේ නම/අකුර:</label>
-              <input type="text" id="newClassSectionName" placeholder="උදා: A, B හෝ Tech" required class="w-full p-2 border rounded-lg text-xs bg-white">
+              <input type="text" id="newClassSectionName" placeholder="උදා: A, B හෝ Tech" required class="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-white">
             </div>
-            <div>
+            <div class="xl:col-span-3">
               <label class="text-xs font-bold text-slate-600 block mb-1">පන්තිභාර ගුරුවරයා:</label>
-              <select id="newClassTeacherSelect" class="w-full p-2 border rounded-lg text-xs bg-white font-semibold"></select>
+              <select id="newClassTeacherSelect" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-white font-semibold"></select>
             </div>
-            <div class="flex gap-2">
-              <button type="submit" id="classSubmitBtn" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition">
-                <i class="fa-solid fa-plus"></i> පන්තිය එක් කරන්න
+            <div class="xl:col-span-3 flex gap-2">
+              <button type="submit" id="classSubmitBtn" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl shadow-sm transition">
+                <i class="fa-solid fa-plus mr-1"></i> පන්තිය එක් කරන්න
               </button>
-              <button type="button" id="classCancelEditBtn" onclick="cancelClassEdit()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-2 px-3 rounded-lg transition">
+              <button type="button" id="classCancelEditBtn" onclick="cancelClassEdit()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-2.5 px-3 rounded-xl transition">
                 අවලංගු
               </button>
             </div>
           </form>
-          <div class="my-3 flex flex-wrap items-end gap-3 p-3 rounded-xl border bg-slate-50">
-            <label class="text-xs font-bold">ශ්‍රේණිය තෝරන්න<select id="classManagementGrade" data-all="සියලු ශ්‍රේණි" onchange="renderClassesList()" class="block border rounded-lg p-2 mt-1 bg-white min-w-[150px]"><option value="">සියලු ශ්‍රේණි</option></select></label>
-            <button type="button" id="classSelectedGradePdfBtn" onclick="downloadClassTeacherPDF(false)" disabled title="පන්තිභාර ගුරුවරුන්ගේ ලැයිස්තුව සඳහා ශ්‍රේණියක් තෝරන්න" class="bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"><i class="fa-solid fa-file-pdf mr-1"></i> PDF – තෝරාගත් ශ්‍රේණිය</button>
+
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+            <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+              <label class="text-xs font-bold text-slate-700">ශ්‍රේණිය තෝරන්න
+                <select id="classManagementGrade" data-all="සියලු ශ්‍රේණි" onchange="renderClassesList()" class="block border border-slate-300 rounded-xl p-2.5 mt-1 bg-white min-w-[170px] text-xs font-semibold">
+                  <option value="">සියලු ශ්‍රේණි</option>
+                </select>
+              </label>
+              <button type="button" id="classSelectedGradePdfBtn" onclick="downloadClassTeacherPDF(false)" disabled title="පන්තිභාර ගුරුවරුන්ගේ ලැයිස්තුව සඳහා ශ්‍රේණියක් තෝරන්න" class="bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed shadow-sm transition self-start md:self-auto">
+                <i class="fa-solid fa-file-pdf mr-1"></i> PDF – තෝරාගත් ශ්‍රේණිය
+              </button>
+            </div>
           </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
-              <thead class="bg-slate-100 text-slate-700 font-bold border-b">
+
+          <div class="overflow-x-auto rounded-2xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs bg-white">
+              <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                 <tr>
-                  <th class="p-2.5">පන්තිය</th><th class="p-2.5">ශ්‍රේණිය</th><th class="p-2.5">අංශය</th>
-                  <th class="p-2.5">පන්තිභාර ගුරුතුමා</th><th class="p-2.5">විශේෂ අවසරය</th><th class="p-2.5 text-center">ක්‍රියාමාර්ග</th>
+                  <th class="p-2.5">පන්තිය</th>
+                  <th class="p-2.5">ශ්‍රේණිය</th>
+                  <th class="p-2.5">අංශය</th>
+                  <th class="p-2.5">පන්තිභාර ගුරුතුමා</th>
+                  <th class="p-2.5">විශේෂ අවසරය</th>
+                  <th class="p-2.5 text-center">ක්‍රියාමාර්ග</th>
                 </tr>
               </thead>
               <tbody id="classesListTableBody" class="divide-y divide-slate-100"></tbody>
