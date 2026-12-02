@@ -1056,9 +1056,12 @@
           </div>
         </div>
         
+<div class="flex flex-wrap items-center justify-between gap-2">
 <button type="button" onclick="openClearAllocationsModal()" class="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer">
   <i class="fa-solid fa-eraser"></i> පැවරීම් ඉවත් කරන්න (Clear)
 </button>
+<button type="button" onclick="downloadFilteredCurriculumPDF(this)" class="ml-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow flex items-center gap-1.5 cursor-pointer"><i class="fa-solid fa-file-pdf"></i> පෙරහන් කළ විස්තර PDF</button>
+</div>
         
 <form id="curriculumForm" onsubmit="handleSaveCurriculumSubject(event)" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 my-4">
           <input type="hidden" id="curriculumEditId" value="">
@@ -1222,8 +1225,8 @@
             <button type="button" onclick="triggerTeacherCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3.5 rounded-lg shadow transition flex items-center gap-1.5">
               <i class="fa-solid fa-file-csv"></i> 📤 CSV Upload කරන්න
             </button>
-            <button type="button" onclick="exportTeachersToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
-  <i class="fa-solid fa-file-export"></i> 📊 ගුරු ලැයිස්තුව Download (CSV)
+            <button type="button" onclick="downloadTeachersMasterPDF(this)" class="bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
+  <i class="fa-solid fa-file-pdf"></i> ගුරු ලැයිස්තුව Download (PDF)
 </button>
             
             <button type="button" onclick="openSchoolNoManagerModal()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-2 px-3 rounded-lg shadow transition flex items-center gap-1.5">
@@ -2573,7 +2576,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=class-medium-v14-clash-override"></script>
+  <script src="timetable_parallel_medium.js?v=class-medium-v16-curriculum-pdf"></script>
 
   
  

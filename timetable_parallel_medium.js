@@ -2795,12 +2795,10 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
             let dailyCount = 0;
             let cellsHtml = "";
             for (let p = 1; p <= 8; p++) {
-              const slot = masterSchedule.find(s => normalizeDayNumber(s.day) === normalizeDayNumber(day) && Number(s.period) === p && ((advHasTeacher(s,teacher.id)) || (s.isBasket && s.basketItems && s.basketItems.some(b => advHasTeacher(b,teacher.id)))));
-              if (slot) {
+              const entries=v16TeacherPeriodEntries(teacher.id,day,p);
+              if(entries.length){
                 dailyCount++;
-                const cls = slot.isCombined && slot.combinedWithClasses ? [slot.classId, ...slot.combinedWithClasses].join('+') : slot.classId;
-                const sub = !slot.isBasket ? slot.subject : (slot.basketItems.find(b => advHasTeacher(b,teacher.id))?.subject || "Basket");
-                cellsHtml += `<td class="p-1 border border-slate-300 font-bold bg-indigo-50/40 text-[9px]"><div class="text-indigo-950">${cls}</div><div class="text-[8px] text-slate-500">${sub}</div></td>`;
+                cellsHtml += `<td class="p-1 border border-slate-300 font-bold bg-indigo-50/40 text-[9px]">${v16TeacherPeriodHTML(entries)}</td>`;
               } else {
                 cellsHtml += `<td class="p-1 border border-slate-300 text-[9px] text-slate-300">-</td>`;
               }
@@ -2890,6 +2888,7 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
     }
 
     function printTeacherSlipFromAdmin() {
+      renderIndividualTeacherSchedule();
       document.querySelectorAll(".print-target").forEach(el => el.classList.remove("print-target"));
       const target = document.getElementById("printableTeacherArea");
       target.classList.remove("hidden");
@@ -2904,10 +2903,26 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
 // =========================================================================
 // 👨‍🏫 ආරක්‍ෂිත INDIVIDUAL TEACHER SCHEDULE RENDERER (CRASH-PROOF)
 // =========================================================================
+function v16TeacherPeriodEntries(id,day,period) {
+  const result=new Map();
+  for(const slot of masterSchedule||[]){
+    if(!slot || normalizeDayNumber(slot.day)!==normalizeDayNumber(day)||Number(slot.period)!==Number(period)||!advHasTeacher(slot,id))continue;
+    const items=Object.values(slot.basketItems||{});
+    for(const item of items.length?items:[slot]){
+      if(!advHasTeacher(item,id))continue;
+      const medium=advSlotGroups(item).filter(g=>advIds(g.teacherIds).some(x=>advKey(x)===advKey(id))).map(g=>g.medium).join('/');
+      const cls=String(advClass(slot.classId)?.name||slot.classId||'-');
+      const subject=String(item.subject||slot.subject||'-');
+      result.set(JSON.stringify([cls,subject,medium]),{cls,subject,medium});
+    }
+  }
+  return [...result.values()];
+}
+function v16TeacherPeriodHTML(entries){return entries.map(e=>'<div class="font-bold text-indigo-900">'+advEscape(e.cls)+'</div><div class="text-[10px] text-slate-600">'+advEscape(e.subject+(e.medium?' ('+e.medium+')':''))+'</div>').join('');}
 function renderIndividualTeacherSchedule() {
   const select = document.getElementById("printTeacherSelect");
-  const teacherList = (window.teachers || []).slice().sort(v7TeacherSort);
-  const scheduleData = window.masterSchedule || [];
+  const teacherList = (teachers || []).slice().sort(v7TeacherSort);
+  
 
   // Dropdown එක පිරවීම
   if (select) {
@@ -2968,51 +2983,10 @@ function renderIndividualTeacherSchedule() {
     let rowHtml = `<tr class="border-b border-slate-300"><td class="p-2 border border-slate-300 font-bold bg-slate-50 text-left text-xs">${label}</td>`;
 
     for (let p = 1; p <= 8; p++) {
-      let cellContent = "-";
-      let isOccupied = false;
-
-      // Slot එක සෙවීම
-      const slot = scheduleData.find(s => {
-        if (!s) return false;
-        const matchDay = typeof isSlotMatchingDay === "function" ? isSlotMatchingDay(s.day, day) : Number(s.day) === Number(day);
-        if (!matchDay || Number(s.period) !== Number(p)) return false;
-
-        const sTid = String(s.teacherId || '').trim().toLowerCase();
-        const targetId = String(tId).trim().toLowerCase();
-
-        if (advHasTeacher(s,targetId)) return true;
-
-        if (s.isBasket && Array.isArray(s.basketItems)) {
-          return s.basketItems.some(b => b && String(b.teacherId || '').trim().toLowerCase() === targetId);
-        }
-        return false;
-      });
-
-      if (slot) {
-        isOccupied = true;
-        dailyCount += 1;
-
-        const allClasses = slot.isCombined && Array.isArray(slot.combinedWithClasses) 
-          ? [slot.classId, ...slot.combinedWithClasses].join('+') 
-          : (slot.classId || '-');
-
-        if (!slot.isBasket) {
-          cellContent = `
-            <div class="font-bold text-indigo-900 text-xs">${allClasses}</div>
-            <div class="text-[10px] text-slate-600 truncate">${advEscape(slot.subject || '')} ${advEscape(advSlotGroups(slot).find(g=>advIds(g.teacherIds).some(id=>advKey(id)===advKey(tId)))?.medium || '')}</div>
-          `;
-        } else {
-          const bItem = Array.isArray(slot.basketItems) 
-            ? slot.basketItems.find(x => x && advHasTeacher(x,tId)) 
-            : null;
-
-          cellContent = `
-            <div class="font-bold text-purple-900 text-xs">${allClasses} <span class="text-[9px] font-normal text-purple-600">(Basket)</span></div>
-            <div class="text-[10px] text-slate-600 truncate">${advEscape(bItem ? bItem.subject : (slot.subject || ''))} ${advEscape(advSlotGroups(bItem).find(g=>advIds(g.teacherIds).some(id=>advKey(id)===advKey(tId)))?.medium||'')}</div>
-          `;
-        }
-      }
-
+      const entries=v16TeacherPeriodEntries(tId,day,p);
+      const isOccupied=entries.length>0;
+      if(isOccupied)dailyCount++;
+      const cellContent=isOccupied?v16TeacherPeriodHTML(entries):'-';
       rowHtml += `<td class="p-1.5 border border-slate-300 text-center ${isOccupied ? 'bg-indigo-50/50 font-bold' : 'text-slate-300'}">${cellContent}</td>`;
     }
 
@@ -12784,7 +12758,7 @@ function getBestLabForClassSubject(classId, subjectName, scheduleList, day, targ
       const teacherMode=document.getElementById('curriculumTeacherFilterMode')?.value||'assigned';
       const targetTeacher=(teachers||[]).find(t=>advKey(t.id)===advKey(teacherFilter));
       const teacherSubjects=new Set([targetTeacher?.subject,...advIds(targetTeacher?.subjects)].filter(Boolean).map(cleanSubjectKey));
-      list=list.filter(cs=>(!subjectFilter||cleanSubjectKey(cs.subject)===subjectFilter)&&(!teacherFilter||(teacherMode==='specialty'?teacherSubjects.has(cleanSubjectKey(cs.subject)):v7TeacherIds(cs).some(id=>advKey(id)===advKey(teacherFilter))))).sort((a,b)=>cleanGradeNum(a.grade)-cleanGradeNum(b.grade)||v7Collator.compare(a.subject,b.subject));
+      list=v16FilterCurriculum(list,subjectFilter,teacherFilter,teacherMode,teacherSubjects);
       // 🔴 වෙනස්කම 1: colspan එක 7 කිරීම
       if (list.length === 0) {
         tbody.innerHTML = '<tr><td colspan="8" class="p-5 text-center text-slate-400 font-bold">විෂයන් කිසිවක් හමු නොවීය.</td></tr>';
@@ -14519,7 +14493,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
   const days = ["සඳුදා", "අඟහරුවාදා", "බදාදා", "බ්‍රහස්පතින්දා", "සිකුරාදා"];
 
   function matchDay(sDay, targetIdx) {
-    if (typeof isSlotMatchingDay === "function") return isSlotMatchingDay(sDay, targetIdx);
+    if (typeof normalizeDayNumber === "function") return normalizeDayNumber(sDay) === normalizeDayNumber(targetIdx);
     if (Number(sDay) === targetIdx) return true;
     const sinhalaDays = ["සඳුදා", "අඟහරුවාදා", "බදාදා", "බ්‍රහස්පතින්දා", "සිකුරාදා"];
     return sinhalaDays.indexOf(String(sDay).trim()) === targetIdx;
@@ -17479,3 +17453,95 @@ function v13ResolvePlan(input, maxMoves=30) {
 }
 async function v13AutoResolve(){try{const original=masterSchedule;if(!original?.length){alert('කාලසටහන හිස්ය.');return;}const result=v13ResolvePlan(original);const report=result.remaining.length?'\n\nUnresolved:\n'+result.remaining.slice(0,30).join('\n')+(result.remaining.length>30?'\n…':''):'';if(!result.moves.length){alert((result.initial?'No safe moves found.':'No teacher/class clashes found.')+report);return;}if(!confirm(`Resolve ${result.initial-result.remaining.length} conflicts using ${result.moves.length} safe moves/swaps? Locked periods remain unchanged.`+report))return;masterSchedule=result.schedule;window.masterSchedule=result.schedule;const pending=saveAllToStorage(true);refreshAllUI();renderGradeTimetableGrid();const saved=await pending;alert(`Resolved ${result.initial-result.remaining.length}; remaining ${result.remaining.length}. ${saved==='cloud'?'Saved to Firebase.':'Local save only.'}`+report);}catch(e){alert('Clash resolver: '+e.message);}}
 window.autoResolveScheduleClashes=v13AutoResolve;
+
+
+// Teacher master list: A4 landscape PDF, 12pt, repeated headers.
+async function downloadTeachersMasterPDF(button) {
+  const rows=(teachers||[]).slice().sort(v7TeacherSort);
+  if(!rows.length){alert('බාගත කිරීමට ගුරු විස්තර නොමැත.');return;}
+  if(typeof html2pdf!=='function'){alert('PDF library unavailable. Check internet connection.');return;}
+  if(button)button.disabled=true;
+  const root=document.createElement('div');
+  root.style.cssText='width:100%;background:white;color:#172033;font-family:"Noto Sans Sinhala",sans-serif;font-size:12pt;line-height:1.5;';
+  const workload=v3WorkloadIndex(masterSchedule);
+  const heading=document.createElement('h2');heading.style.cssText='font-size:16pt;text-align:center;margin:0 0 5px;font-weight:700';heading.textContent='ගිංතොට මහා විද්‍යාලය – ගුරු ලැයිස්තුව';
+  const sub=document.createElement('p');sub.style.cssText='font-size:12pt;text-align:center;margin:0 0 10px';sub.textContent=new Date().toLocaleDateString('en-GB',{timeZone:'Asia/Colombo'})+' | ගුරුවරුන්: '+rows.length;
+  const widths=['8%','24%','14%','22%','11%','8%','7%','6%'];
+  const makeTable=()=>{const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;table-layout:fixed;font-size:12pt;line-height:1.5';return table;};
+  const add=(table,values,head=false)=>{const tr=document.createElement('tr');tr.style.breakInside='avoid';values.forEach((v,i)=>{const td=document.createElement(head?'th':'td');td.style.cssText='border:1px solid #64748b;padding:5px 4px;vertical-align:middle;overflow-wrap:anywhere;text-align:'+(i===1||i===3||i===4?'left':'center')+';'+(head?'background:#e2e8f0;font-weight:700;':'');td.style.width=widths[i];td.textContent=String(v??'—');tr.append(td);});table.append(tr);return tr;};
+  const headers=['අංකය','ගුරු නම','WhatsApp','විෂයන්','අංශ','වාර / 35','Over 35','Relief'];
+  let stage;
+  try {
+    if(document.fonts){await document.fonts.load('400 12pt "Noto Sans Sinhala"','ගුරු ලැයිස්තුව');await document.fonts.load('700 16pt "Noto Sans Sinhala"','ගිංතොට මහා විද්‍යාලය');await document.fonts.ready;}
+    // Measure actual wrapped rows at printable width before dividing into pages.
+    stage=document.createElement('div');stage.style.cssText='position:fixed;left:-10000px;top:0;width:277mm;background:white;';document.body.append(stage);stage.append(root);
+    let page,table;const maxHeight=185*96/25.4;
+    const newPage=()=>{page=document.createElement('div');if(root.children.length)page.style.breakBefore='page';page.append(heading.cloneNode(true),sub.cloneNode(true));table=makeTable();add(table,headers,true);page.append(table);root.append(page);};
+    newPage();
+    for(const t of rows){const sections=Array.isArray(t.sections)?t.sections:[t.sections||'All'];const vals=[getTeacherDisplayNumber(t)||'—',t.name||'—',t.phone||'—',teacherSubjectList(t).join(' / ')||'—',sections.map(s=>s==='NO_GROUP'?'Unassigned':s).join(', '),workload.weekly(t.id)+' / 35',t.allowOver35?'Yes':'No',t.isExempt?'Exempt':'Active'];const tr=add(table,vals);if(page.getBoundingClientRect().height>maxHeight&&table.rows.length>2){tr.remove();newPage();table.append(tr);}}
+    stage.remove();stage=null;
+    const worker=html2pdf().set({margin:10,filename:'Teachers_Master_List_'+new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Colombo'})+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:['tr']}}).from(root);
+    await worker.toCanvas();const canvas=await worker.get('canvas');if(!canvas||!canvas.width||!canvas.height)throw Error('Empty PDF canvas');
+    const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let ink=false;for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]&&Math.min(pixels[i],pixels[i+1],pixels[i+2])<180){ink=true;break;}}if(!ink)throw Error('Blank PDF canvas');
+    await worker.toPdf().save();
+  }catch(e){console.error('Teacher PDF export:',e);alert('PDF සෑදීම අසාර්ථකයි. නැවත උත්සාහ කරන්න.');}
+  finally{if(stage)stage.remove();if(button)button.disabled=false;}
+}
+
+function v16FilterCurriculum(list,subjectFilter,teacherFilter,teacherMode,teacherSubjects){return list.filter(cs=>(!subjectFilter||cleanSubjectKey(cs.subject)===subjectFilter)&&(!teacherFilter||(teacherMode==='specialty'?teacherSubjects.has(cleanSubjectKey(cs.subject)):v7TeacherIds(cs).some(id=>advKey(id)===advKey(teacherFilter))))).sort((a,b)=>cleanGradeNum(a.grade)-cleanGradeNum(b.grade)||v7Collator.compare(a.subject,b.subject));}
+
+function v16CurriculumReportRows(){
+ const grade=document.getElementById('curriculumFilterGradeSelect')?.value||'All';
+ const subject=document.getElementById('curriculumFilterSubject')?.value||'';
+ const teacher=document.getElementById('curriculumFilterTeacher')?.value||'';
+ const mode=document.getElementById('curriculumTeacherFilterMode')?.value||'assigned';
+ const target=(teachers||[]).find(t=>advKey(t.id)===advKey(teacher));
+ const teacherSubjects=new Set([target?.subject,...advIds(target?.subjects)].filter(Boolean).map(cleanSubjectKey));
+ const list=v16FilterCurriculum((curriculumSubjects||[]).filter(c=>grade==='All'||cleanGradeNum(c.grade)===cleanGradeNum(grade)),subject,teacher,mode,teacherSubjects);
+ const rows=[];
+ for(const cs of list){
+   const classes=(schoolClasses||[]).filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cs.grade)).sort(v7ClassSort);
+   for(const cls of classes.length?classes:[null]){
+     const primary=cls?getAssignedTeacherIdForClass(cls,cs.subject):null;
+     const rule=cls?advRule(cls,cs.subject):null;
+     const excluded=advKey(primary)==='excluded';
+     const ids=excluded?[]:advIds([...advIds(primary),...advRuleIds(rule)]);
+     const detail=[];
+     if(!excluded&&rule?.enabled){
+       if(rule.mode==='PARALLEL_MEDIUM')for(const g of Object.values(rule.groups||{}))detail.push(String(g.medium||'')+': '+advIds(g.dayTeachers?Object.values(g.dayTeachers).flatMap(advIds):g.teacherIds).map(timetableTeacherLabel).join(', ')+(g.roomId?' ['+g.roomId+']':''));
+       if(rule.mode==='DAY_BASED')for(let d=0;d<5;d++){const dayIds=resolveTeachersForDay(cls,cs.subject,d);if(dayIds.length)detail.push(DAYS[d].slice(0,3)+': '+dayIds.map(timetableTeacherLabel).join(', '));}
+     }
+     const scheduled=cls?(masterSchedule||[]).filter(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===cleanSubjectKey(cs.subject)||Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===cleanSubjectKey(cs.subject)))).length:0;
+     const group=cls?.combinedSubjectGroups?.[cleanSubjectKey(cs.subject)];
+     rows.push([String(cs.grade),getSectionOfGrade(cleanGradeNum(cs.grade)),cls?.name||cls?.id||'—',cs.subject,String(cs.maxWeekly??'—'),cs.periodType||'SINGLE',['Single','Core-2','Core-3'][coreCount(cs)-1],ids.map(timetableTeacherLabel).join(' / ')||'—',String(scheduled),!cls?'No classes':excluded?'Excluded':ids.length?'Assigned':'Unassigned', [rule?.enabled?rule.mode:'',group&&group!=='none'?'Group: '+group:'',...detail].filter(Boolean).join(' | ')||'—']);
+   }
+ }
+ return {rows, summary:'Grade: '+grade+' | Subject: '+(document.getElementById('curriculumFilterSubject')?.selectedOptions[0]?.textContent||'All')+' | Teacher: '+(target?.name||'All')+' | Mode: '+mode};
+}
+async function downloadFilteredCurriculumPDF(button){
+ const {rows,summary}=v16CurriculumReportRows();
+ if(!rows.length){alert('පෙරහන් අනුව විස්තර නොමැත.');return;}
+ if(typeof html2pdf!=='function'){alert('PDF library unavailable.');return;}
+ if(button)button.disabled=true;
+ let stage;
+ try{
+  if(document.fonts){await document.fonts.load('400 12pt "Noto Sans Sinhala"','ශ්‍රේණි විෂයන්');await document.fonts.load('700 14pt "Noto Sans Sinhala"','ගිංතොට මහා විද්‍යාලය');await document.fonts.ready;}
+  const root=document.createElement('div');root.style.cssText='width:281mm;background:white;color:#172033;font:12pt/1.35 "Noto Sans Sinhala",sans-serif;';
+  stage=document.createElement('div');stage.style.cssText='position:fixed;left:-10000px;top:0;width:281mm;background:white';document.body.append(stage);stage.append(root);
+  const headers=['ශ්‍රේණිය','අංශය','පන්තිය','විෂය','උපරිම වාර','වාර වර්ගය','ගුරු වර්ගය','ගුරුවරුන්','යෙදූ වාර','තත්ත්වය','අමතර විස්තර'];
+  const widths=[6,7,7,13,7,7,7,18,6,8,14];
+  const add=(table,values,head=false)=>{const tr=document.createElement('tr');values.forEach((v,i)=>{const c=document.createElement(head?'th':'td');c.style.cssText='border:1px solid #94a3b8;padding:4px;vertical-align:top;overflow-wrap:anywhere;width:'+widths[i]+'%;font-size:'+(head?'14':'12')+'pt;'+(head?'background:#e2e8f0;font-weight:700;':'');c.textContent=v;tr.append(c);});table.append(tr);return tr;};
+  let page,table;const maxHeight=190*96/25.4;
+  const newPage=()=>{page=document.createElement('div');page.style.cssText='padding:0;background:white;';const title=document.createElement('h2');title.style.cssText='font-size:14pt;font-weight:700;text-align:center;margin:0 0 5px';title.textContent='ගිංතොට මහා විද්‍යාලය – ශ්‍රේණි විෂයන් සහ ගුරු පැවරුම්';const info=document.createElement('p');info.style.cssText='font-size:12pt;margin:0 0 8px';info.textContent=summary+' | '+new Date().toLocaleDateString('en-GB',{timeZone:'Asia/Colombo'});table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;table-layout:fixed';add(table,headers,true);page.append(title,info,table);root.append(page);};
+  newPage();
+  for(const row of rows){const tr=add(table,row);if(page.getBoundingClientRect().height>maxHeight&&table.rows.length>2){tr.remove();newPage();table.append(tr);}}
+  // Render one measured page at a time, keeping exact A4 dimensions and repeated headings.
+  let pdf;
+  for(const p of [...root.children]){
+    const worker=html2pdf().set({margin:8,image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}}).from(p);
+    await worker.toCanvas();const canvas=await worker.get('canvas');if(!canvas?.width||!canvas?.height)throw Error('Empty canvas');
+    if(!pdf){await worker.toPdf();pdf=await worker.get('pdf');}else{const height=281*canvas.height/canvas.width;if(height>194){await worker.toPdf();const extra=await worker.get('pdf');for(let y=0;y<canvas.height;y+=Math.floor(canvas.width*194/281)){const crop=document.createElement('canvas');crop.width=canvas.width;crop.height=Math.min(Math.floor(canvas.width*194/281),canvas.height-y);crop.getContext('2d').drawImage(canvas,0,y,crop.width,crop.height,0,0,crop.width,crop.height);pdf.addPage('a4','landscape');pdf.addImage(crop.toDataURL('image/jpeg',0.98),'JPEG',8,8,281,281*crop.height/crop.width);}}else{pdf.addPage('a4','landscape');pdf.addImage(canvas.toDataURL('image/jpeg',0.98),'JPEG',8,8,281,height);}}
+  }
+  pdf.save('Filtered_Curriculum_Report.pdf');
+ }catch(e){console.error(e);alert('PDF සෑදීම අසාර්ථකයි: '+e.message);}finally{if(stage)stage.remove();if(button)button.disabled=false;}
+}
