@@ -17421,3 +17421,48 @@ async function v12RepairBasketTeachers(){
  if(!changed.length){alert('Basket teacher assignments already synchronized.');return;}v12ValidateBasketChanges(proposed,changed,before);if(!confirm(`Synchronize ${changed.length} basket periods? Dates, period numbers and locks remain unchanged.`))return;masterSchedule=proposed;window.masterSchedule=proposed;const pending=saveAllToStorage(true);refreshAllUI();renderGradeTimetableGrid();const result=await pending;alert(result==='cloud'?'Basket teachers synchronized to Firebase.':'Basket teachers synchronized locally.');}catch(e){alert(e.message);}
 }
 window.v12RepairBasketTeachers=v12RepairBasketTeachers;
+
+// V13: conservative, transactional clash resolver. Never regenerate or delete periods.
+function v13ResolvePlan(input, maxMoves=30) {
+ const cid=s=>advKey(advClass(s.classId)?.id||s.classId), day=s=>normalizeDayNumber(s.day), p=s=>Number(s.period);
+ const items=s=>Object.values(s.basketItems||{}).length?Object.values(s.basketItems):[s];
+ const ids=s=>advSlotIds(s).map(advKey).sort();
+ const signature=(s,id)=>items(s).filter(b=>advHasTeacher(b,id)).map(b=>cleanSubjectKey(b.subject)+':'+advSlotGroups(b).filter(g=>advIds(g.teacherIds).some(t=>advKey(t)===id)).map(g=>g.medium).sort().join(',')).sort().join('|');
+ const linked=(a,b)=>cid(a)!==cid(b)&&Boolean((a.combinedSubjectId&&a.combinedSubjectId===b.combinedSubjectId)||(advIds(a.combinedWithClasses).some(c=>advKey(advClass(c)?.id||c)===cid(b))&&advIds(b.combinedWithClasses).some(c=>advKey(advClass(c)?.id||c)===cid(a))));
+ const subject=s=>String(s.combinedSubjectId||cleanSubjectKey(s.subject||items(s).map(b=>b.subject).join('|')));
+ const sameEvent=(a,b)=>linked(a,b)&&subject(a)===subject(b);
+ const rooms=s=>[...new Set([s.labId,s.roomId,...items(s).flatMap(b=>[b.labId,b.roomId,...advSlotGroups(b).map(g=>g.roomId)]),...advSlotGroups(s).map(g=>g.roomId)].filter(Boolean).map(advKey))];
+ const locked=s=>s.isLocked||s.locked;
+ const fixed=(d,n)=>(window.timetableConfig?.fixedSchoolEvents||[]).some(e=>normalizeDayNumber(e.day)===d&&Number(e.period)===n);
+ const conflicts=arr=>{const buckets=new Map(),out=new Map(); arr.forEach((s,i)=>{const k=day(s)+':'+p(s);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(i);});for(const indices of buckets.values())for(let x=0;x<indices.length;x++)for(let y=x+1;y<indices.length;y++){const i=indices[x],j=indices[y],a=arr[i],b=arr[j];if(cid(a)===cid(b))out.set(`${i}:${j}:class`,{i,j,label:'Class overlap'});for(const id of ids(a).filter(id=>ids(b).includes(id)))if(!(sameEvent(a,b)&&signature(a,id)===signature(b,id)))out.set(`${i}:${j}:teacher:${id}`,{i,j,label:timetableTeacherLabel(id)}); }return out;};
+ const group=(arr,i)=>{const seen=new Set([i]);let more=true;while(more){more=false;for(const j of [...seen])arr.forEach((b,k)=>{if(seen.has(k))return;const a=arr[j];if(day(a)!==day(b))return;const sameClass=cid(a)===cid(b)&&subject(a)===subject(b);const adjacent=Math.abs(p(a)-p(b))===1&&Math.min(p(a),p(b))!==4;if((sameEvent(a,b)&&p(a)===p(b))||(sameClass&&adjacent)){seen.add(k);more=true;}});}return [...seen];};
+ const movable=(arr,block)=>block.every(i=>{const s=arr[i];if(locked(s)||fixed(day(s),p(s)))return false;if((s.isCombined||s.groupCode||s.combinedSubjectId)&&!s.combinedSubjectId&&!advIds(s.combinedWithClasses).length)return false;return true;});
+ const validDay=(s,d,n)=>{if(n<1||n>8||fixed(d,n))return false;const cls=advClass(s.classId);if(!cls)return false;for(const b of items(s)){if(typeof isReligiousSubject==='function'&&isReligiousSubject(b.subject)&&(n===6||(d===4&&n>=7)))return false;const r=advRule(cls,b.subject);if(r?.enabled){const expected=resolveTeachersForDay(cls,b.subject,d).map(advKey).sort();if(!expected.length||expected.join('|')!==ids(b).join('|'))return false;if(r.mode==='PARALLEL_MEDIUM'){const sig=g=>JSON.stringify(g.map(x=>[x.medium,advKey(x.roomId),advIds(x.teacherIds).map(advKey).sort()]).sort());if(sig(advParallelGroups(cls,b.subject,d))!==sig(advSlotGroups(b)))return false;}}}return true;};
+ const usage=(arr)=>{const m=new Map();for(const s of arr)for(const b of items(s)){const k=cid(s)+'|'+cleanSubjectKey(b.subject)+'|'+day(s);if(!m.has(k))m.set(k,new Set());m.get(k).add(p(s));}return m;};
+ const badDays=(arr)=>{const m=new Map();for(const [k,v] of usage(arr)){const a=[...v].sort((x,y)=>x-y),split=a.filter((n,i)=>i&&(n!==a[i-1]+1||n===5)).length; m.set(k,Math.max(0,a.length-3)*10+split);}return m;};
+ let arr=input.slice(), current=conflicts(arr), moves=[];
+ for(let step=0;step<maxMoves&&current.size;step++){
+  let best=null;const oldBad=badDays(arr),oldLoad=v3WorkloadIndex(arr),seen=new Set();
+  for(const clash of current.values())for(const start of [clash.i,clash.j]){
+   const block=group(arr,start),bk=block.slice().sort((a,b)=>a-b).join(',');if(seen.has(bk)||!movable(arr,block))continue;seen.add(bk);
+   const d0=day(arr[start]),p0=p(arr[start]),own=new Set(block);
+   for(let d=0;d<5;d++)for(let n=1;n<=8;n++){
+    if(d===d0&&n===p0)continue;const delta=n-p0;
+    if(block.some(i=>!validDay(arr[i],d,p(arr[i])+delta)||(p(arr[i])<=4)!==(p(arr[i])+delta<=4)&&block.some(j=>cid(arr[j])===cid(arr[i])&&Math.abs(p(arr[j])-p(arr[i]))===1&&(p(arr[j])+delta<=4)!==(p(arr[i])+delta<=4))))continue;
+    const swap=new Set();for(const i of block)arr.forEach((s,j)=>{if(!own.has(j)&&cid(s)===cid(arr[i])&&day(s)===d&&p(s)===p(arr[i])+delta)group(arr,j).forEach(k=>swap.add(k));});
+    if([...swap].some(i=>own.has(i))||!movable(arr,[...swap])||[...swap].some(i=>!validDay(arr[i],d0,p(arr[i])-delta)))continue;
+    const changed=new Set([...block,...swap]), next=arr.map((s,i)=>own.has(i)?{...s,day:d,period:p(s)+delta}:swap.has(i)?{...s,day:d0,period:p(s)-delta}:s);
+    // Do not introduce room conflicts, even for labs with spare capacity (conservative).
+    if([...changed].some(i=>next.some((s,j)=>i!==j&&day(s)===day(next[i])&&p(s)===p(next[i])&&rooms(s).some(r=>rooms(next[i]).includes(r))&&!sameEvent(s,next[i]))))continue;
+    const bad=badDays(next);if([...bad].some(([k,v])=>v>(oldBad.get(k)||0)))continue;
+    const load=v3WorkloadIndex(next);if([...new Set([...changed].flatMap(i=>ids(next[i])))].some(id=>load.weekly(id)>oldLoad.weekly(id)||[0,1,2,3,4].some(d=>load.daily(id,d)>7&&load.daily(id,d)>oldLoad.daily(id,d))))continue;
+    const c=conflicts(next);if(c.size>=current.size||[...c.keys()].some(k=>!current.has(k)))continue;
+    const score=(current.size-c.size)*1000-changed.size*10-(d!==d0?1:0);if(!best||score>best.score)best={next,c,score,changed:changed.size};
+   }
+  }
+  if(!best)break;arr=best.next;current=best.c;moves.push(best.changed);
+ }
+ return {schedule:arr,initial:conflicts(input).size,remaining:[...current.values()].map(c=>`${c.label}: ${arr[c.i].classId} / ${arr[c.j].classId}, ${DAYS[day(arr[c.i])]}, P${p(arr[c.i])}`),moves};
+}
+async function v13AutoResolve(){try{const original=masterSchedule;if(!original?.length){alert('කාලසටහන හිස්ය.');return;}const result=v13ResolvePlan(original);const report=result.remaining.length?'\n\nUnresolved:\n'+result.remaining.slice(0,30).join('\n')+(result.remaining.length>30?'\n…':''):'';if(!result.moves.length){alert((result.initial?'No safe moves found.':'No teacher/class clashes found.')+report);return;}if(!confirm(`Resolve ${result.initial-result.remaining.length} conflicts using ${result.moves.length} safe moves/swaps? Locked periods remain unchanged.`+report))return;masterSchedule=result.schedule;window.masterSchedule=result.schedule;const pending=saveAllToStorage(true);refreshAllUI();renderGradeTimetableGrid();const saved=await pending;alert(`Resolved ${result.initial-result.remaining.length}; remaining ${result.remaining.length}. ${saved==='cloud'?'Saved to Firebase.':'Local save only.'}`+report);}catch(e){alert('Clash resolver: '+e.message);}}
+window.autoResolveScheduleClashes=v13AutoResolve;
