@@ -76,8 +76,10 @@ function corePrepareAssignments(cs,rows) {
   for(const row of rows){
     const group=row.querySelector('.sub-cluster-group-select')?.value;
     if(!group||group==='none'||row.querySelector('.sub-exclude-class-chk')?.checked)continue;
+    const cls=advClass(row.querySelector('.sub-teacher-assign-select')?.dataset.classIdentifier);
+    const rule=advRule(cls,cs.subject);
     const selections=coreRowSelects(row).map(x=>x.value);
-    const signature=advIds(selections).length ? JSON.stringify([selections,[...row.querySelectorAll('.core-day')].map(x=>x.checked)]) : 'UNASSIGNED';
+    const signature=rule?.mode==='PARALLEL_MEDIUM'?JSON.stringify(Object.values(rule.groups||{}).map(g=>[g.medium,advIds(g.teacherIds)])): advIds(selections).length ? JSON.stringify([selections,[...row.querySelectorAll('.core-day')].map(x=>x.checked)]) : 'UNASSIGNED';
     if(groupSignatures.has(group)&&groupSignatures.get(group)!==signature)throw Error('Group teachers/days differ. Re-select the group to sync all teachers.');
     groupSignatures.set(group,signature);
   }
@@ -190,7 +192,7 @@ function unifiedBasketPlanUncached(task, day) {
     for (const subject of advIds(task.basketSubjects)) {
       const rule = advRule(cls, subject);
       if (advKey(getAssignedTeacherIdForClass(cls,subject)) === 'excluded') continue;
-      if (rule?.mode === 'PARALLEL_MEDIUM') return null; // nested parallel rooms not supported
+      if (rule?.mode === 'PARALLEL_MEDIUM' && !String(task.combinedSubjectId||'').startsWith('core-group:')) return null; // only same-subject clusters supported
       const ids = resolveTeachersForDay(cls,subject,day);
       // Unassigned subjects remain schedulable; configured advanced rules stay strict.
       if (rule?.enabled ? !advRegistered(ids) : (ids.length > 0 && (!advRegistered(ids) || coreCount(coreSubject(cls,subject)) > 1))) return null;
@@ -4419,6 +4421,7 @@ async function runAutomatedTimetableGenerator(mode = "FAST", targetClassId = nul
                   combinedSubjectId: task.combinedSubjectId,
                   groupCode: task.groupCode,
                   basketItems: basketItems,
+                  ...advSlotFields(clsObj,task.subject,slot.day,advIds(basketItems.flatMap(advSlotIds))),
                   teacherIds: advIds(basketItems.flatMap(advSlotIds)),
                   combinedWithClasses: linkedClasses.filter(x=>advKey(x)!==advKey(cid)),
                   labId: targetLab ? targetLab.id : null
@@ -6907,6 +6910,7 @@ function openSubjectTeachersModal(arg1, arg2) {
     }
     container.appendChild(row);
     onSubjectTeacherExcludeToggle(row.querySelector(".sub-exclude-class-chk"));
+    if(advRule(cls,cs.subject)?.mode==='PARALLEL_MEDIUM')row.querySelector('.sub-cluster-group-select').disabled=true;
   });
 
   const modal = document.getElementById("subjectTeachersModal");
@@ -6956,6 +6960,7 @@ function onClusterGroupChange(grade,subKey,changedGroupSelect) {
   const group=changedGroupSelect.value;
   if(!row||group==='none')return;
   const peers=[...document.querySelectorAll('#subModalClassList > div')].filter(other=>other!==row&&other.querySelector('.sub-cluster-group-select')?.value===group&&!other.querySelector('.sub-exclude-class-chk')?.checked);
+  if(peers.some(other=>!other.dataset.coreManaged)){changedGroupSelect.value='none';alert('Save group membership before configuring Medium. Remove the group Medium first to change membership.');return;}
   const source=peers.find(other=>coreRowSelects(other).some(s=>advIds(s.value).length));
   if(source)coreCopyRow(source,row);else coreSyncGroup(row);
 }
@@ -11616,7 +11621,7 @@ async function saveSubjectTeachersAssignmentV2() {
       const group=row.querySelector('.sub-cluster-group-select');
       const excluded=row.querySelector('.sub-exclude-class-chk');
       if(excluded?.checked){return (masterSchedule||[]).some(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===cleanSubjectKey(advancedSubject)||Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===cleanSubjectKey(advancedSubject))));}
-      return (group?.value && group.value!=='none') || advKey(sel.value)!==advKey(getAssignedTeacherIdForClass(cls,advancedSubject));
+      return (group?.value||'none') !== (cls.combinedSubjectGroups?.[cleanSubjectKey(advancedSubject)]||'none') || advKey(sel.value)!==advKey(getAssignedTeacherIdForClass(cls,advancedSubject));
     });
     if(conflict){alert('Advanced rule සක්‍රිය පන්තියක සාමාන්‍ය ගුරු පැවරුම, Group හෝ Exclude වෙනස් කිරීමට පළමුව Advanced rule අක්‍රිය කරන්න.');return;}
   }
@@ -17307,11 +17312,15 @@ function mmValidate(groups,allowed,requiredCount){
 function mmOpen(classId,subjectId){
  const cls=advClass(classId),cs=curriculumSubjects.find(c=>String(c.id)===String(subjectId));if(!cls||!cs||cleanGradeNum(cls.grade)!==cleanGradeNum(cs.grade))return;
  const key=cleanSubjectKey(cs.subject), old=advRule(cls,cs.subject);
+ const groupCode=cls.combinedSubjectGroups?.[key]||'none';
+ const members=groupCode==='none'?[cls]:schoolClasses.filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cls.grade)&&c.combinedSubjectGroups?.[key]===groupCode&&advKey(getAssignedTeacherIdForClass(c,cs.subject))!=='excluded');
+ const groupLabel=members.map(c=>c.name||c.id).join(', ');
  if(advKey(getAssignedTeacherIdForClass(cls,cs.subject))==='excluded'){alert('මෙම පන්තියට විෂය අදාළ නොවේ.');return;}
  const allowed=['SINHALA','ENGLISH','TAMIL']; const requiredCount=coreCount(cs);
  const dialog=document.createElement('dialog');dialog.className='rounded-2xl p-5 w-[95vw] max-w-xl border border-slate-300 shadow-2xl text-slate-800';dialog.style.maxHeight='85vh';
- dialog.innerHTML=`<div class="space-y-3"><h3 class="text-base font-bold text-indigo-900">${advEscape(cls.name)} · ${advEscape(cs.subject)} — Teaching Medium</h3><p class="text-xs text-slate-600">මාධ්‍ය 2 හෝ 3ක් තෝරා ඒ ඒ මාධ්‍යයට ගුරුවරුන් මෙතැනින්ම එක් කරන්න. සියලු පැවරීම් එකවර Save කරන්න. Room ID අවශ්‍ය නොවේ.</p><div class="mm-groups space-y-2"></div><p class="mm-error text-xs text-red-700" role="alert"></p><div class="flex flex-wrap gap-2 justify-end"><button type="button" class="mm-cancel px-3 py-2 rounded-lg bg-slate-100 text-xs font-bold">Cancel</button>${old?.mode==='PARALLEL_MEDIUM'?'<button type="button" class="mm-clear px-3 py-2 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold">Remove parallel rule</button>':''}<button type="button" class="mm-save px-3 py-2 rounded-lg bg-indigo-700 text-white text-xs font-bold">Save Mediums</button></div></div>`;
- const existing=old?.mode==='PARALLEL_MEDIUM'?Object.values(old.groups||{}):[];
+ dialog.innerHTML=`<div class="space-y-3"><h3 class="text-base font-bold text-indigo-900">${advEscape(groupLabel)} · ${advEscape(cs.subject)} — Teaching Medium</h3><p class="text-xs text-slate-600">මාධ්‍ය 2 හෝ 3ක් තෝරා ඒ ඒ මාධ්‍යයට ගුරුවරුන් මෙතැනින්ම එක් කරන්න. සියලු පැවරීම් එකවර Save කරන්න. Room ID අවශ්‍ය නොවේ.</p><div class="mm-groups space-y-2"></div><p class="mm-error text-xs text-red-700" role="alert"></p><div class="flex flex-wrap gap-2 justify-end"><button type="button" class="mm-cancel px-3 py-2 rounded-lg bg-slate-100 text-xs font-bold">Cancel</button>${old?.mode==='PARALLEL_MEDIUM'?'<button type="button" class="mm-clear px-3 py-2 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold">Remove parallel rule</button>':''}<button type="button" class="mm-save px-3 py-2 rounded-lg bg-indigo-700 text-white text-xs font-bold">Save Mediums</button></div></div>`;
+ const seed=old?.mode==='PARALLEL_MEDIUM'?old:members.map(c=>advRule(c,cs.subject)).find(r=>r?.mode==='PARALLEL_MEDIUM');
+ const existing=seed?Object.values(seed.groups||{}):[];
  for(const medium of [...new Set([...allowed,...existing.map(g=>g.medium)])]){
   const g=existing.find(x=>x.medium===medium),ids=advIds(g?.teacherIds||Object.values(g?.dayTeachers||{}).flatMap(advIds));
   const box=document.createElement('section');box.className='mm-group border rounded-xl p-3 space-y-2';box.dataset.medium=medium;
@@ -17324,18 +17333,18 @@ function mmOpen(classId,subjectId){
  const fail=msg=>dialog.querySelector('.mm-error').textContent=msg;
  const persist=async(clear)=>{try{
   if(!schoolClasses.includes(cls)||!curriculumSubjects.includes(cs))throw Error('Data changed. Close and reopen this editor.');
-  if(!clear&&((cls.combinedSubjectGroups?.[key]&&cls.combinedSubjectGroups[key]!=='none')||(window.combinedCurriculumSubjects||[]).some(b=>cleanGradeNum(b.grade)===cleanGradeNum(cs.grade)&&advIds(b.subjects).some(s=>cleanSubjectKey(s)===key))))throw Error('Parallel medium cannot be used with combined/basket subjects yet.');
+  if(!clear&&(window.combinedCurriculumSubjects||[]).some(b=>cleanGradeNum(b.grade)===cleanGradeNum(cs.grade)&&advIds(b.subjects).some(s=>cleanSubjectKey(s)===key)))throw Error('Parallel medium cannot be used with combined/basket subjects yet.');
   const groups=[...dialog.querySelectorAll('.mm-group')].filter(b=>b.querySelector('.mm-enabled').checked).map(b=>({groupId:cls.id+'-'+b.dataset.medium,medium:b.dataset.medium,roomId:"",teacherIds:[...b.querySelectorAll('.mm-teacher')].slice(0,Number(b.querySelector('.mm-count').value)).map(s=>s.value)})).filter(g=>g.teacherIds.some(Boolean));
   if(!clear && !groups.length){if(old?.mode==='PARALLEL_MEDIUM')throw Error('Use Remove parallel rule to return to normal assignment.');close();return;}
   if(!clear){mmValidate(groups,allowed,requiredCount);const previous=advRuleIds(old).concat(advIds(getAssignedTeacherIdForClass(cls,cs.subject))).map(advKey);for(const id of groups.flatMap(g=>g.teacherIds)){const load=getTeacherWorkloadCount(id)+(previous.includes(advKey(id))?0:Number(cs.maxWeekly)||0);if(load>40)throw Error('Teacher workload exceeds 40 periods: '+id);}}
-  const periodPlan=mmPlanExistingPeriods(cls,cs,clear?[]:groups);
-  if(!confirm(clear?'Remove parallel assignment and leave this class unassigned?':'Save these medium assignments? Unsaved changes in the previous assignment window will be discarded.'))return;
+  const periodPlan=mmPlanExistingPeriods(cls,cs,clear?[]:groups,members); 
+  if(!confirm(clear?'Remove parallel assignment and leave this class unassigned?':'Save these medium assignments for '+groupLabel+'? Unsaved changes in the previous assignment window will be discarded.'))return;
   dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
-  cls.advancedTeacherRules ||= {};cls.subjectTeachers ||= {};
   const first=clear?'NONE':groups[0].teacherIds[0];
-  if(clear)delete cls.advancedTeacherRules[key];else cls.advancedTeacherRules[key]={enabled:true,mode:'PARALLEL_MEDIUM',groups,synchronized:true};
-  cls.subjectTeachers[key]=first;
-  const alloc={...v3ReadAllocations(),...(window.classSubjectAllocations||{})};for(const id of new Set([cls.id,cls.name].filter(Boolean))){alloc[id+'___'+key]=first;alloc[makeAllocKey(id,key)]=first;}
+  const alloc={...v3ReadAllocations(),...(window.classSubjectAllocations||{})};
+  for(const member of members){member.advancedTeacherRules ||= {};member.subjectTeachers ||= {};
+  if(clear)delete member.advancedTeacherRules[key];else member.advancedTeacherRules[key]={enabled:true,mode:'PARALLEL_MEDIUM',groups:JSON.parse(JSON.stringify(groups)),synchronized:true};
+  member.subjectTeachers[key]=first;for(const id of new Set([member.id,member.name].filter(Boolean))){alloc[id+'___'+key]=first;alloc[makeAllocKey(id,key)]=first;}}
   window.classSubjectAllocations=alloc;localStorage.setItem('sch_permanent_allocations_v1',JSON.stringify(alloc));v3AllocationRaw=undefined;
   cs.teacherIds=v7TeacherIds(cs);
   for(const {slot,next} of periodPlan){Object.assign(slot,next);if(clear)delete slot.parallelGroups;}
@@ -17348,14 +17357,15 @@ function mmOpen(classId,subjectId){
 
 // Class-specific medium and teacher summary (no grade-wide medium dependency).
 // V8: validate all affected periods before changing assignments or timetable data.
-function mmPlanExistingPeriods(cls,cs,groups){
+function mmPlanExistingPeriods(cls,cs,groups,members=[cls]){
  const key=cleanSubjectKey(cs.subject), ids=advCanonical(groups.flatMap(g=>g.teacherIds)), plan=[];
  for(const slot of masterSchedule||[]){
-  if(advClass(slot.classId)!==cls)continue;
+  if(!members.includes(advClass(slot.classId)))continue;
   const basket=Object.values(slot.basketItems||{});
   if(cleanSubjectKey(slot.subject)!==key&&!basket.some(b=>cleanSubjectKey(b.subject)===key))continue;
-  if(basket.length||slot.isBasket||slot.isCombined||slot.combinedSubjectId)throw Error(cls.name+': existing combined/basket periods require separate editing. No changes saved.');
+  if((basket.length||slot.isBasket||slot.isCombined||slot.combinedSubjectId)&&!(members.length>1 && basket.every(b=>cleanSubjectKey(b.subject)===key) && (!slot.combinedSubjectId||String(slot.combinedSubjectId).startsWith('core-group:'))))throw Error(cls.name+': existing mixed basket periods require separate editing. No changes saved.');
   const next={...slot,teacherId:ids[0]||null,teacherIds:[...ids]};
+  if(basket.length)next.basketItems=basket.map(b=>({...b,teacherId:ids[0]||null,teacherIds:[...ids]}));
   if(groups.length)next.parallelGroups=groups.map(g=>({...g,teacherIds:advCanonical(g.teacherIds)}));else delete next.parallelGroups;
   plan.push({slot,next});
  }
@@ -17365,7 +17375,7 @@ function mmPlanExistingPeriods(cls,cs,groups){
   for(const other of proposed){
    if(other===next||normalizeDayNumber(other.day)!==normalizeDayNumber(next.day)||Number(other.period)!==Number(next.period))continue;
    const clash=ids.find(id=>advHasTeacher(other,id));
-   if(clash){const name=teachers.find(t=>advKey(t.id)===advKey(clash))?.name||clash;throw Error(`${name}: ${DAYS[normalizeDayNumber(next.day)]||next.day}, period ${next.period}, ${cls.name} / ${other.classId}. Teacher clash. No changes saved.`);}
+   if(clash && !(members.includes(advClass(other.classId)) && advClass(other.classId)!==advClass(next.classId) && cleanSubjectKey(other.subject)===key && isLegitimateSameGroupSession(next,other))){const name=teachers.find(t=>advKey(t.id)===advKey(clash))?.name||clash;throw Error(`${name}: ${DAYS[normalizeDayNumber(next.day)]||next.day}, period ${next.period}, ${cls.name} / ${other.classId}. Teacher clash. No changes saved.`);}
   }
  }
  const before=v3WorkloadIndex(masterSchedule),after=v3WorkloadIndex(proposed);
