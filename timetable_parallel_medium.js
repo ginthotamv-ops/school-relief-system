@@ -17496,51 +17496,48 @@ function v16CurriculumReportRows(){
  const teacher=document.getElementById('curriculumFilterTeacher')?.value||'';
  const mode=document.getElementById('curriculumTeacherFilterMode')?.value||'assigned';
  const target=(teachers||[]).find(t=>advKey(t.id)===advKey(teacher));
- const teacherSubjects=new Set([target?.subject,...advIds(target?.subjects)].filter(Boolean).map(cleanSubjectKey));
+ const teacherSubjects=new Set(teacherSubjectList(target).map(cleanSubjectKey));
  const list=v16FilterCurriculum((curriculumSubjects||[]).filter(c=>grade==='All'||cleanGradeNum(c.grade)===cleanGradeNum(grade)),subject,teacher,mode,teacherSubjects);
- const rows=[];
+ const grouped=new Map();
  for(const cs of list){
-   const classes=(schoolClasses||[]).filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cs.grade)).sort(v7ClassSort);
-   for(const cls of classes.length?classes:[null]){
-     const primary=cls?getAssignedTeacherIdForClass(cls,cs.subject):null;
-     const rule=cls?advRule(cls,cs.subject):null;
-     const excluded=advKey(primary)==='excluded';
-     const ids=excluded?[]:advIds([...advIds(primary),...advRuleIds(rule)]);
-     const detail=[];
-     if(!excluded&&rule?.enabled){
-       if(rule.mode==='PARALLEL_MEDIUM')for(const g of Object.values(rule.groups||{}))detail.push(String(g.medium||'')+': '+advIds(g.dayTeachers?Object.values(g.dayTeachers).flatMap(advIds):g.teacherIds).map(timetableTeacherLabel).join(', ')+(g.roomId?' ['+g.roomId+']':''));
-       if(rule.mode==='DAY_BASED')for(let d=0;d<5;d++){const dayIds=resolveTeachersForDay(cls,cs.subject,d);if(dayIds.length)detail.push(DAYS[d].slice(0,3)+': '+dayIds.map(timetableTeacherLabel).join(', '));}
-     }
-     const scheduled=cls?(masterSchedule||[]).filter(s=>advClass(s.classId)===cls&&(cleanSubjectKey(s.subject)===cleanSubjectKey(cs.subject)||Object.values(s.basketItems||{}).some(b=>cleanSubjectKey(b.subject)===cleanSubjectKey(cs.subject)))).length:0;
-     const group=cls?.combinedSubjectGroups?.[cleanSubjectKey(cs.subject)];
-     rows.push([String(cs.grade),getSectionOfGrade(cleanGradeNum(cs.grade)),cls?.name||cls?.id||'—',cs.subject,String(cs.maxWeekly??'—'),cs.periodType||'SINGLE',['Single','Core-2','Core-3'][coreCount(cs)-1],ids.map(timetableTeacherLabel).join(' / ')||'—',String(scheduled),!cls?'No classes':excluded?'Excluded':ids.length?'Assigned':'Unassigned', [rule?.enabled?rule.mode:'',group&&group!=='none'?'Group: '+group:'',...detail].filter(Boolean).join(' | ')||'—']);
+   for(const cls of (schoolClasses||[]).filter(c=>cleanGradeNum(c.grade)===cleanGradeNum(cs.grade)).sort(v7ClassSort)){
+     const primary=getAssignedTeacherIdForClass(cls,cs.subject);
+     if(advKey(primary)==='excluded')continue;
+     const rule=advRule(cls,cs.subject);
+     const ids=advIds([...advIds(primary),...(rule?.enabled?advRuleIds(rule):[])]);
+     if(teacher&&!ids.some(id=>advKey(id)===advKey(teacher)))continue;
+     const group=advKey(cls.combinedSubjectGroups?.[cleanSubjectKey(cs.subject)]);
+     const key=JSON.stringify([cleanGradeNum(cs.grade),cleanSubjectKey(cs.subject),ids.map(advKey).sort(),group&&group!=='none'?group:cls.id]);
+     if(!grouped.has(key))grouped.set(key,{classes:[],subject:cs.subject,names:ids.map(id=>(teachers||[]).find(t=>advKey(t.id)===advKey(id))?.name||id).join(' / ')||'—'});
+     grouped.get(key).classes.push(cls.name||cls.id);
    }
  }
- return {rows, summary:'Grade: '+grade+' | Subject: '+(document.getElementById('curriculumFilterSubject')?.selectedOptions[0]?.textContent||'All')+' | Teacher: '+(target?.name||'All')+' | Mode: '+mode};
+ return {rows:[...grouped.values()].map(r=>[r.classes.join(', '),r.subject,r.names]),target,total:target?calculateTeacherWeeklyWorkload(target.id):null};
 }
 async function downloadFilteredCurriculumPDF(button){
- const {rows,summary}=v16CurriculumReportRows();
- if(!rows.length){alert('පෙරහන් අනුව විස්තර නොමැත.');return;}
+ const {rows,target,total}=v16CurriculumReportRows();
+ if(!rows.length&&!target){alert('පෙරහන් අනුව විස්තර නොමැත.');return;}
  if(typeof html2pdf!=='function'){alert('PDF library unavailable.');return;}
  if(button)button.disabled=true;
  let stage;
  try{
-  if(document.fonts){await document.fonts.load('400 12pt "Noto Sans Sinhala"','ශ්‍රේණි විෂයන්');await document.fonts.load('700 14pt "Noto Sans Sinhala"','ගිංතොට මහා විද්‍යාලය');await document.fonts.ready;}
-  const root=document.createElement('div');root.style.cssText='width:281mm;background:white;color:#172033;font:12pt/1.35 "Noto Sans Sinhala",sans-serif;';
-  stage=document.createElement('div');stage.style.cssText='position:fixed;left:-10000px;top:0;width:281mm;background:white';document.body.append(stage);stage.append(root);
-  const headers=['ශ්‍රේණිය','අංශය','පන්තිය','විෂය','උපරිම වාර','වාර වර්ගය','ගුරු වර්ගය','ගුරුවරුන්','යෙදූ වාර','තත්ත්වය','අමතර විස්තර'];
-  const widths=[6,7,7,13,7,7,7,18,6,8,14];
-  const add=(table,values,head=false)=>{const tr=document.createElement('tr');values.forEach((v,i)=>{const c=document.createElement(head?'th':'td');c.style.cssText='border:1px solid #94a3b8;padding:4px;vertical-align:top;overflow-wrap:anywhere;width:'+widths[i]+'%;font-size:'+(head?'14':'12')+'pt;'+(head?'background:#e2e8f0;font-weight:700;':'');c.textContent=v;tr.append(c);});table.append(tr);return tr;};
-  let page,table;const maxHeight=190*96/25.4;
-  const newPage=()=>{page=document.createElement('div');page.style.cssText='padding:0;background:white;';const title=document.createElement('h2');title.style.cssText='font-size:14pt;font-weight:700;text-align:center;margin:0 0 5px';title.textContent='ගිංතොට මහා විද්‍යාලය – ශ්‍රේණි විෂයන් සහ ගුරු පැවරුම්';const info=document.createElement('p');info.style.cssText='font-size:12pt;margin:0 0 8px';info.textContent=summary+' | '+new Date().toLocaleDateString('en-GB',{timeZone:'Asia/Colombo'});table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;table-layout:fixed';add(table,headers,true);page.append(title,info,table);root.append(page);};
+  if(document.fonts){await document.fonts.load('400 10pt "Noto Sans Sinhala"','ශ්‍රේණි විෂයන්');await document.fonts.load('700 10pt "Noto Sans Sinhala"','ගිංතොට මහා විද්‍යාලය');await document.fonts.ready;}
+  const root=document.createElement('div');root.style.cssText='width:194mm;background:white;color:#172033;font:10pt/1.35 "Noto Sans Sinhala",sans-serif;';
+  stage=document.createElement('div');stage.style.cssText='position:fixed;left:-10000px;top:0;width:194mm;background:white';document.body.append(stage);stage.append(root);
+  const headers=['පන්තිය','විෂය','ගුරුවරයා'];
+  const widths=[30,30,40];
+  const add=(table,values,head=false)=>{const tr=document.createElement('tr');values.forEach((v,i)=>{const c=document.createElement(head?'th':'td');c.style.cssText='border:1px solid #94a3b8;padding:4px;vertical-align:top;overflow-wrap:anywhere;width:'+widths[i]+'%;font-size:'+'10'+'pt;'+(head?'background:#e2e8f0;font-weight:700;':'');c.textContent=v;tr.append(c);});table.append(tr);return tr;};
+  let page,table;const maxHeight=277*96/25.4;
+  const newPage=()=>{page=document.createElement('div');page.style.cssText='padding:0;background:white;';const title=document.createElement('h2');title.style.cssText='font-size:10pt;font-weight:700;text-align:center;margin:0 0 5px';title.textContent='ගිංතොට මහා විද්‍යාලය – ශ්‍රේණි විෂයන් සහ ගුරු පැවරුම්';const info=document.createElement('p');info.style.cssText='font-size:10pt;margin:0 0 8px';info.textContent=target?target.name:'';table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;table-layout:fixed';add(table,headers,true);page.append(title,info,table);root.append(page);};
   newPage();
   for(const row of rows){const tr=add(table,row);if(page.getBoundingClientRect().height>maxHeight&&table.rows.length>2){tr.remove();newPage();table.append(tr);}}
+  if(target){const footer=document.createElement('p');footer.style.cssText='font-size:10pt;font-weight:700;margin:8px 0 0';footer.textContent='සතිපතා දැනට යොදා ඇති මුළු කාලච්ඡේද: '+total;page.append(footer);if(page.getBoundingClientRect().height>maxHeight){footer.remove();newPage();page.append(footer);}}
   // Render one measured page at a time, keeping exact A4 dimensions and repeated headings.
   let pdf;
   for(const p of [...root.children]){
-    const worker=html2pdf().set({margin:8,image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}}).from(p);
+    const worker=html2pdf().set({margin:8,image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(p);
     await worker.toCanvas();const canvas=await worker.get('canvas');if(!canvas?.width||!canvas?.height)throw Error('Empty canvas');
-    if(!pdf){await worker.toPdf();pdf=await worker.get('pdf');}else{const height=281*canvas.height/canvas.width;if(height>194){await worker.toPdf();const extra=await worker.get('pdf');for(let y=0;y<canvas.height;y+=Math.floor(canvas.width*194/281)){const crop=document.createElement('canvas');crop.width=canvas.width;crop.height=Math.min(Math.floor(canvas.width*194/281),canvas.height-y);crop.getContext('2d').drawImage(canvas,0,y,crop.width,crop.height,0,0,crop.width,crop.height);pdf.addPage('a4','landscape');pdf.addImage(crop.toDataURL('image/jpeg',0.98),'JPEG',8,8,281,281*crop.height/crop.width);}}else{pdf.addPage('a4','landscape');pdf.addImage(canvas.toDataURL('image/jpeg',0.98),'JPEG',8,8,281,height);}}
+    if(!pdf){await worker.toPdf();pdf=await worker.get('pdf');}else{const height=194*canvas.height/canvas.width;if(height>281){await worker.toPdf();const extra=await worker.get('pdf');for(let y=0;y<canvas.height;y+=Math.floor(canvas.width*281/194)){const crop=document.createElement('canvas');crop.width=canvas.width;crop.height=Math.min(Math.floor(canvas.width*281/194),canvas.height-y);crop.getContext('2d').drawImage(canvas,0,y,crop.width,crop.height,0,0,crop.width,crop.height);pdf.addPage('a4','portrait');pdf.addImage(crop.toDataURL('image/jpeg',0.98),'JPEG',8,8,194,194*crop.height/crop.width);}}else{pdf.addPage('a4','portrait');pdf.addImage(canvas.toDataURL('image/jpeg',0.98),'JPEG',8,8,194,height);}}
   }
   pdf.save('Filtered_Curriculum_Report.pdf');
  }catch(e){console.error(e);alert('PDF සෑදීම අසාර්ථකයි: '+e.message);}finally{if(stage)stage.remove();if(button)button.disabled=false;}
