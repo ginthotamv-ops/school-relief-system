@@ -93,6 +93,28 @@
     #subModalClassList .core-days-details summary { white-space: nowrap; }
     #subModalClassList .core-day { width: 12px; height: 12px; }
     @media (max-width: 639px) { #subModalClassList .core-days-details[open] { width: 100%; } }
+  
+    /* V15: compact quota tray only; keep draggable DOM and event handlers intact. */
+    #compactQuotaPanel { margin-block: 6px; padding: 6px 8px; }
+    #compactQuotaPanel > div:first-child { padding-bottom: 3px; margin-bottom: 3px; gap: 4px; }
+    #compactQuotaPanel > button { margin-bottom: 3px; padding: 3px 8px; font-size: 11px; }
+    #classSubjectQuotaTray { gap: 4px; min-height: 0; align-items: stretch; }
+    #classSubjectQuotaTray > div:first-child.w-full { padding: 4px 7px; margin-bottom: 2px; border-radius: 8px; }
+    #classSubjectQuotaTray > div:first-child.w-full > div:first-child { margin-bottom: 3px; gap: 5px; }
+    #classSubjectQuotaTray > div:first-child.w-full .w-8 { width: 20px; height: 20px; border-radius: 5px; }
+    #classSubjectQuotaTray > div:first-child.w-full h4 { font-size: 11px; line-height: 13px; }
+    #classSubjectQuotaTray > div:first-child.w-full p { display: none; }
+    #classSubjectQuotaTray > div:first-child.w-full .h-2 { height: 4px; }
+    #classSubjectQuotaTray > div:first-child.w-full span { padding: 1px 6px; font-size: 11px; line-height: 15px; }
+    #classSubjectQuotaTray > div:not(.w-full) { padding: 3px 5px; margin-bottom: 0; gap: 6px; border-radius: 7px; min-width: 0; }
+    #classSubjectQuotaTray > div:not(.w-full) > div:first-child { min-width: 0; }
+    #classSubjectQuotaTray > div:not(.w-full) > div:first-child > div:first-child { font-size: 11px; line-height: 14px; gap: 3px; }
+    #classSubjectQuotaTray > div:not(.w-full) > div:first-child > div:nth-child(2) { margin-top: 0; font-size: 9px; line-height: 12px; }
+    #classSubjectQuotaTray > div:not(.w-full) > div:first-child > div:nth-child(2) > div { font-size: 9px; line-height: 12px; max-width: 110px; }
+    #classSubjectQuotaTray > div:not(.w-full) > div:last-child { gap: 0; flex-shrink: 0; }
+    #classSubjectQuotaTray > div:not(.w-full) > div:last-child > span:first-child { padding: 0 4px; font-size: 10px; line-height: 14px; }
+    #classSubjectQuotaTray > div:not(.w-full) > div:last-child > span:last-child { font-size: 8px; line-height: 10px; }
+
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col font-sans">
@@ -752,7 +774,7 @@
     <!-- ========================================================================= -->
     <!-- 🔴 විෂය සංචිතය සහ ප්‍රගති තීරුව (Compact Drag Tray & Subject Quotas) -->
     <!-- ========================================================================= -->
-    <div class="my-3 p-3 bg-slate-50 rounded-xl border border-slate-200 shadow-2xs no-print">
+    <div id="compactQuotaPanel" class="my-3 p-3 bg-slate-50 rounded-xl border border-slate-200 shadow-2xs no-print">
       
       <!-- Compact Header with Inline Basket Buttons -->
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-200/80">
