@@ -167,7 +167,18 @@ function advSlotIds(slot) {
   return advIds(slot.teacherIds ?? slot.teacherId);
 }
 function advHasTeacher(slot,id) { return advSlotIds(slot).some(t => advKey(t) === advKey(id)); }
-function advTeacherNames(slot) { const names=ids=>advIds(ids).map(id=>(teachers||[]).find(t=>advKey(t.id)===advKey(id))?.name||id).join(' / '); const groups=advSlotGroups(slot); return groups.length?groups.map(g=>`${g.medium}: ${names(g.teacherIds)}${g.roomId ? ` [${g.roomId}]` : ""}`).join(' | '):names(advSlotIds(slot)); }
+function timetableTeacherLabel(id) {
+  const t=(teachers||[]).find(t=>advKey(t.id)===advKey(id));
+  return `[${String(t?.schoolNo ?? '').trim() || id}] ${t?.name || id}`;
+}
+function advTeacherNames(slot) {
+  const items=Object.values(slot?.basketItems||{});
+  if(items.length) return items.map(item=>advTeacherNames(item)).filter(Boolean).join('\n');
+  const groups=advSlotGroups(slot);
+  if(groups.length) return groups.flatMap(g=>advIds(g.teacherIds).map(id=>`${timetableTeacherLabel(id)} (${g.medium})${g.roomId ? ` [${g.roomId}]` : ''}`)).join('\n');
+  return advSlotIds(slot).map(timetableTeacherLabel).join('\n');
+}
+function timetableTeacherHtml(value) { return String(value||'').split('\n').map(line=>`<span style="display:block;white-space:normal;overflow-wrap:anywhere">${advEscape(line)}</span>`).join(''); }
 function advEscape(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function advCanonical(ids) { return advIds(ids).map(id=>(teachers||[]).find(t=>advKey(t.id)===advKey(id))?.id ?? id); }
 function advTaskIds(task,day) {
@@ -2723,7 +2734,7 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
                   cellsHtml += `<td class="p-1 border border-slate-300 font-bold bg-purple-50 text-[9px]"><div class="text-purple-950">${subs}</div></td>`;
                 } else {
                   const t = teachers.find(x => x.id === slot.teacherId);
-                  cellsHtml += `<td class="p-1 border border-slate-300 bg-indigo-50/40 text-[9px]"><div class="font-bold text-indigo-950">${slot.subject}</div><div class="text-[8px] text-slate-500">${t ? t.name : '-'}</div></td>`;
+                  cellsHtml += `<td class="p-1 border border-slate-300 bg-indigo-50/40 text-[9px]"><div class="font-bold text-indigo-950">${slot.subject}</div><div class="text-[8px] text-slate-500">${timetableTeacherHtml(advTeacherNames(slot) || '-')}</div></td>`;
                 }
               } else {
                 cellsHtml += `<td class="p-1 border border-slate-300 text-[9px] text-slate-300">-</td>`;
@@ -2851,11 +2862,11 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
           const slot = masterSchedule.find(s => s.classId === clsId && s.day === day && s.period === p);
           if (slot) {
             if (slot.isBasket) {
-              const subs = (slot.basketItems || []).map(b => b.subject).join(', ');
-              rowHtml += `<td class="p-2 border border-slate-300 bg-purple-50/50"><div class="font-bold text-purple-900">${subs}</div><div class="text-[9px] text-slate-500">(Basket)</div></td>`;
+              const subs = Object.values(slot.basketItems || {}).map(b => b.subject).join(', ');
+              rowHtml += `<td class="p-2 border border-slate-300 bg-purple-50/50"><div class="font-bold text-purple-900">${subs}</div><div class="text-[9px] text-slate-500">${timetableTeacherHtml(advTeacherNames(slot))}</div></td>`;
             } else {
               const t = teachers.find(x => x.id === slot.teacherId);
-              rowHtml += `<td class="p-2 border border-slate-300 bg-indigo-50/30"><div class="font-bold text-indigo-900">${slot.subject}</div><div class="text-[9px] text-slate-500">${t ? t.name : '-'}</div></td>`;
+              rowHtml += `<td class="p-2 border border-slate-300 bg-indigo-50/30"><div class="font-bold text-indigo-900">${slot.subject}</div><div class="text-[9px] text-slate-500">${timetableTeacherHtml(advTeacherNames(slot) || '-')}</div></td>`;
             }
           } else {
             rowHtml += `<td class="p-2 border border-slate-300 text-slate-300">-</td>`;
@@ -5567,14 +5578,14 @@ window.isLegitimateSameGroupSession = isLegitimateSameGroupSession;
           else if (slot.basketItems && typeof slot.basketItems === "object") items = Object.values(slot.basketItems);
 
           const miniList = items.map(it => {
-            let tName = advEscape(advTeacherNames(it) || 'නැත');
+            let tName = timetableTeacherHtml(advTeacherNames(it) || 'නැත');
             const isThisTeacherClashing = advSlotIds(it).some(id=>clashingTeacherIds.has(advKey(id)));
             const isItemHighlighted = window.activeHighlightedSubject && isMatchingSub(it.subject, window.activeHighlightedSubject);
 
             return `
               <div class="flex items-center justify-between text-[8.5px] py-0.5 border-b border-indigo-100/60 last:border-0 leading-tight ${isItemHighlighted ? 'bg-sky-200/80 font-black rounded px-1' : ''} ${isThisTeacherClashing ? 'bg-rose-100/70 rounded px-1' : ''}">
                 <span class="font-bold text-indigo-950 truncate max-w-[55%]">${it.subject}</span>
-                <span class="text-slate-600 truncate max-w-[45%] text-right font-medium">${tName}</span>
+                <span class="text-slate-600 min-w-0 max-w-[65%] text-left font-medium">${tName}</span>
               </div>
             `;
           }).join("");
@@ -5595,14 +5606,14 @@ window.isLegitimateSameGroupSession = isLegitimateSameGroupSession;
           let teacherBadge = '';
           const validTeacherId = slot.teacherId && String(slot.teacherId).trim() !== "" && slot.teacherId !== "NONE" && slot.teacherId !== "EXCLUDED";
           
-          if (validTeacherId) {
+          if (advSlotIds(slot).length) {
             const tch = (teachers || []).find(t => String(t.id).trim().toLowerCase() === String(slot.teacherId).trim().toLowerCase());
             const no = tch && tch.schoolNo ? `[${tch.schoolNo}]` : "";
-            const tName = advEscape(advTeacherNames(slot));
+            const tName = timetableTeacherHtml(advTeacherNames(slot));
             teacherBadge = `
-              <div class="mt-1 flex items-center gap-1 text-[9px] font-semibold text-slate-700 bg-white/80 border border-slate-200/90 rounded px-1.5 py-0.5 w-fit max-w-full truncate shadow-2xs">
+              <div class="mt-1 flex items-center gap-1 text-[9px] font-semibold text-slate-700 bg-white/80 border border-slate-200/90 rounded px-1.5 py-0.5 w-fit max-w-full shadow-2xs">
                 <i class="fa-solid fa-user text-[8px] text-indigo-500 shrink-0"></i>
-                <span class="truncate">${tName} ${no}</span>
+                <span class="min-w-0 text-left">${tName}</span>
               </div>
             `;
           } else {
@@ -7457,7 +7468,7 @@ function renderGradeTimetableGrid() {
       return {
         hasSubject: true,
         hasTeacher: true,
-        text: (rt ? rt.name : slot.reliefTeacherId) + " " + rNo,
+        text: timetableTeacherLabel(slot.reliefTeacherId),
         isRelief: true,
         isPendingRelief: false
       };
@@ -7476,10 +7487,10 @@ function renderGradeTimetableGrid() {
         items.forEach(b => {
           const ids=advSlotIds(b);
           if(!advRegistered(ids))hasAnyMissingTeacherInBasket=true;
-          ids.forEach(id=>{const t=(teachers||[]).find(x=>advKey(x.id)===advKey(id));teacherTokens.push(t?.schoolNo?'['+t.schoolNo+']':t?.name||id);});
+          ids.forEach(id=>{const t=(teachers||[]).find(x=>advKey(x.id)===advKey(id));teacherTokens.push(timetableTeacherLabel(id));});
         });
 
-        const displayTxt = teacherTokens.length > 0 ? [...new Set(teacherTokens)].join(' ') : (slot.groupCode ? `[${slot.groupCode}]` : "ගුරු නැත");
+        const displayTxt = teacherTokens.length > 0 ? advTeacherNames(slot) : (slot.groupCode ? `[${slot.groupCode}]` : "ගුරු නැත");
         return {
           hasSubject: true,
           hasTeacher: !hasAnyMissingTeacherInBasket && teacherTokens.length > 0,
@@ -7506,7 +7517,7 @@ function renderGradeTimetableGrid() {
       return {
         hasSubject: true,
         hasTeacher: true,
-        text: `${name} ${no}`.trim(),
+        text: timetableTeacherLabel(tid),
         isRelief,
         isPendingRelief
       };
@@ -7856,12 +7867,12 @@ if (statusFilter === "INCOMPLETE") {
                 ${slot.subject}
               </div>
 
-              <div class="text-[8.5px] font-semibold truncate mt-0.5 flex items-center justify-center gap-0.5 ${
+              <div class="text-[8.5px] font-semibold mt-0.5 flex items-center justify-center gap-0.5 ${
                 hasClash ? 'text-rose-100 font-bold' : (isHighlighted ? 'text-blue-100 font-bold' : (isMissingTeacher ? 'text-rose-700 font-black' : (isReliefSlot ? 'text-purple-900 font-extrabold' : 'opacity-85')))
               }">
                 ${isMissingTeacher ? '<span class="bg-rose-600 text-white text-[7px] px-1 py-0.1 rounded font-black shrink-0">ගුරු නැත</span>' : ''}
                 ${isReliefSlot ? '<span class="bg-purple-600 text-white text-[7px] px-1 py-0.1 rounded font-black shrink-0">ආදේශ</span>' : ''}
-                <span class="truncate" title="${teacherInfo.text}">${teacherInfo.text}</span>
+                <span class="min-w-0 text-left" title="${advEscape(teacherInfo.text)}">${timetableTeacherHtml(teacherInfo.text)}</span>
               </div>
             </td>
           `;
@@ -8079,8 +8090,8 @@ function getSlotDisplayHtml(slot) {
 
     const teachersList = items.map(item => {
       const t = (teachers || []).find(tc => String(tc.id).trim() === String(item.teacherId).trim());
-      const tName = advEscape(advTeacherNames(item) || "නැත");
-      return `<div class="truncate text-[9px] text-slate-600"><b>${advEscape(item.subject)}:</b> ${tName}</div>`;
+      const tName = timetableTeacherHtml(advTeacherNames(item) || "නැත");
+      return `<div class="text-[9px] text-slate-600"><b>${advEscape(item.subject)}:</b> ${tName}</div>`;
     }).join("");
 
     const displayTeachers = teachersList || `<div class="text-[9px] text-slate-400 italic">ගුරුවරුන් සම්බන්ධ කර ඇත</div>`;
@@ -8118,7 +8129,7 @@ function getSlotDisplayHtml(slot) {
     <div class="h-full w-full p-1 bg-white border border-slate-200 rounded flex flex-col justify-between select-none">
       <div>
         <div class="text-[10px] font-bold text-slate-800 truncate">${slot.subject}</div>
-        <div class="text-[9px] text-indigo-600 font-semibold truncate">${advEscape(advTeacherNames(slot) || 'ගුරුවරයෙකු නැත')}</div>
+        <div class="text-[9px] text-indigo-600 font-semibold">${timetableTeacherHtml(advTeacherNames(slot) || 'ගුරුවරයෙකු නැත')}</div>
       </div>
       <button type="button" 
               onclick="event.stopPropagation(); removeScheduleSlot('${slot.classId}', ${slot.day}, ${slot.period}, '', '${cleanSubRegular}')" 
@@ -14605,7 +14616,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
           let cellText = "-";
           if (slot) {
             if (isClassType) {
-              cellText = '<span class="sub-name">' + advEscape(slot.subject) + '</span>' + (Array.isArray(slot.teacherIds) ? '<span class="meta-tag">'+advEscape(advTeacherNames(slot))+'</span>' : '');
+              cellText = '<span class="sub-name">' + advEscape(slot.subject) + '</span>' + (advSlotIds(slot).length ? '<span class="meta-tag">'+timetableTeacherHtml(advTeacherNames(slot))+'</span>' : '');
             } else {
               let displaySubject = slot.subject;
               if (Array.isArray(slot.basketItems)) {
