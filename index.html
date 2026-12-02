@@ -1173,18 +1173,15 @@
                 <span class="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
                   <i class="fa-solid fa-file-excel text-emerald-600 text-sm"></i> පන්ති සහ ගුරුවරුන් Bulk Upload & Export
                 </span>
-                <p class="text-[11px] text-slate-500 mt-1">පන්ති දත්ත CSV මඟින් Import / Export කර ඉක්මනින් යාවත්කාලීන කරන්න. Upload කිරීමේදී ගුරු නම දත්ත සමුදායේ තිබිය යුතුය.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="exportClassesToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center gap-1.5">
                   <i class="fa-solid fa-file-export"></i> CSV Download
                 </button>
-                <button type="button" onclick="downloadClassCSVTemplate()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center gap-1.5">
-                  <i class="fa-solid fa-download"></i> Template
-                </button>
                 <button type="button" onclick="triggerClassCSVUpload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center gap-1.5">
                   <i class="fa-solid fa-file-csv"></i> CSV Upload
                 </button>
+                <button type="button" onclick="openBulkClassTeacherNumbers()" class="bg-slate-800 hover:bg-slate-900 text-white rounded-xl px-3 py-2 text-xs font-bold"><i class="fa-solid fa-users-gear mr-1"></i> Bulk Class Teachers</button>
                 <button type="button" onclick="downloadClassTeacherPDF(true)" class="bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl px-3 py-2 text-xs font-bold shadow-sm transition">
                   <i class="fa-solid fa-file-pdf mr-1.5"></i> PDF – සියලු පන්තිභාර ගුරුවරුන්
                 </button>
@@ -2650,7 +2647,8 @@
 <select aria-label="ශ්‍රේණිය" id="classWaGrade" onchange="refreshClassWhatsApp()" class="hidden w-full border rounded-lg p-2"></select>
 <select aria-label="ගුරුවරයා" id="classWaTeacher" onchange="refreshClassWhatsApp()" class="hidden w-full border rounded-lg p-2"></select>
 <p class="text-xs text-slate-500">ශ්‍රේණිය සඳහා පන්තිභාර සහ විෂය/කාලසටහන් අනුව පත් කළ ගුරුවරුන් ඇතුළත් වේ.</p>
-<label class="block text-xs font-bold">පණිවිඩය<textarea id="classWaMessage" rows="5" class="block w-full border rounded-lg p-2 mt-1" placeholder="පණිවිඩය ලියන්න..."></textarea></label>
+<label class="block text-xs font-bold">පණිවිඩය<textarea id="classWaMessage" rows="5" class="block w-full border rounded-lg p-2 mt-1" placeholder="පණිවිඩයේ අන්තර්ගතය පමණක් ලියන්න..."></textarea></label>
+<p class="text-xs text-emerald-700">අදාළ පන්තිභාර පන්තිය, ගුරු නම සහ අවසානයේ “මීට, පාසල් පරිපාලනය” ස්වයංක්‍රීයව එක් වේ.</p>
 <p id="classWaInfo" class="text-sm font-semibold text-amber-700" aria-live="polite"></p><p id="classWaStatus" class="text-xs font-semibold" aria-live="polite"></p><div id="classWaList" class="max-h-48 overflow-auto divide-y"></div>
 <p class="text-xs text-slate-500">WhatsApp තුළ Send ඔබන්න. මෙම පද්ධතියට පණිවිඩය යැවූ බව ස්වයංක්‍රීයව තහවුරු කළ නොහැක.</p>
 <div class="flex flex-wrap justify-end gap-2"><button type="button" onclick="document.getElementById('classWhatsAppModal').classList.add('hidden')" class="border rounded-lg px-3 py-2 text-xs">Close</button><button id="classWaReset" type="button" onclick="resetClassWhatsAppQueue()" class="border rounded-lg px-3 py-2 text-xs disabled:opacity-40">Reset Queue</button><button id="classWaNext" type="button" onclick="openNextClassWhatsApp()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-40">Open Next WhatsApp</button></div></div></div>

@@ -9838,14 +9838,14 @@ window.removeTimetableSlot = removeTimetableSlot;
       const gradePdfButton = document.getElementById("classSelectedGradePdfBtn");
       if (gradePdfButton) gradePdfButton.disabled = !gradeFilter || !schoolClasses.some(c=>Number(c.grade)===Number(gradeFilter));
       schoolClasses.filter(c=>!gradeFilter || Number(c.grade)===Number(gradeFilter)).sort(v7ClassSort).forEach(c => {
-        const teacher = teachers.find(t => t.id === c.classTeacherId);
+        const teacher = teachers.find(t => advKey(t.id) === advKey(c.classTeacherId));
         rows.push(`
           <tr class="border-b hover:bg-slate-50">
             <td class="p-2.5 font-bold text-slate-800">${c.name}</td>
             <td class="p-2.5 text-slate-600">Grade ${c.grade}</td>
             <td class="p-2.5 font-bold text-indigo-700">${getSectionOfGrade(c.grade)}</td>
             <td class="p-2.5 font-semibold text-slate-800">
-              ${teacher ? `${teacher.name} (${teacher.subject})` : '<span class="text-slate-400 italic">පත් කර නොමැත</span>'}
+              ${teacher ? `[${advEscape(teacher.schoolNo || "—")}] ${advEscape(teacher.name)}` : '<span class="text-slate-400 italic">පත් කර නොමැත</span>'}
             </td>
             <td class="p-2.5">
               <label class="flex items-center gap-1.5 cursor-pointer">
@@ -10184,7 +10184,7 @@ function renderTeachersMasterList() {
         return;
       }
 
-      const headers = ["Grade", "Section", "Full Class Name", "Class Teacher Name", "Teacher ID", "Allow 2nd Class"];
+      const headers = ["Grade", "Section", "Full Class Name", "Class Teacher Name", "Teacher ID", "Allow 2nd Class", "School No"];
       const rows = [];
 
       schoolClasses.forEach(c => {
@@ -10196,7 +10196,7 @@ function renderTeachersMasterList() {
         const teacherId = teacher ? teacher.id : "-";
         const allowSecond = c.allowSecondClass ? "Yes" : "No";
 
-        rows.push([grade, `"${section}"`, `"${c.name}"`, teacherName, teacherId, allowSecond].join(","));
+        rows.push([grade, `"${section}"`, `"${c.name}"`, teacherName, teacherId, allowSecond, `"${String(teacher?.schoolNo ?? "").replace(/"/g, '""')}"`].join(","));
       });
 
       const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
@@ -10239,124 +10239,60 @@ function renderTeachersMasterList() {
     }
 
     // 4. CSV කියවීම, ගුරුවරුන් පරීක්ෂාව සහ පන්ති Update / Add කිරීම
+    // V23: School number lookup is exact first, then numeric leading-zero fallback.
+    function v23TeacherLookup(value, allowName=false) {
+      const key=advKey(value);
+      if(!key || /^(n\/?a|none|no|-)$/i.test(key)) return null;
+      let matches=teachers.filter(t=>advKey(t.schoolNo)===key);
+      if(!matches.length && /^\d+$/.test(key)) matches=teachers.filter(t=>/^\d+$/.test(String(t.schoolNo??'').trim()) && String(t.schoolNo).trim().replace(/^0+(?=\d)/,'')===key.replace(/^0+(?=\d)/,''));
+      if(!matches.length && allowName) matches=teachers.filter(t=>advKey(t.name)===key);
+      if(matches.length!==1) throw Error(value+': '+(matches.length?'Duplicate teacher number/name':'Teacher not found'));
+      if(matches[0].isActive===false) throw Error(value+': inactive teacher');
+      return matches[0];
+    }
+    function v23ValidateAssignments(rows) {
+      const groups=new Map();
+      for(const c of rows) if(c.classTeacherId){const k=advKey(c.classTeacherId);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
+      for(const list of groups.values()) if(list.length>1 && !list.some(c=>c.allowSecondClass)) throw Error(list.map(c=>c.name).join(', ')+': Allow 2nd Class permission required.');
+    }
+    function v23RefreshClasses(){saveAllToStorage();renderClassesList();populateClassSelects();renderClassTimetableGrid();v32RefreshClassDependents();}
     function handleClassCSVUpload(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = function(e) {
+      const file=event.target.files[0];if(!file)return;
+      const reader=new FileReader();reader.onload=e=>{
         try {
-          const content = e.target.result;
-          const lines = content.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-
-          if (lines.length <= 1) {
-            alert("CSV ගොනුවේ පන්ති විස්තර කිසිවක් හමු නොවීය.");
-            return;
+          const lines=String(e.target.result).replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+          const headers=parseCSVLine(lines.shift()||'').map(v=>advKey(v).replace(/[^a-z0-9]/g,''));
+          const col=(...keys)=>headers.findIndex(h=>keys.includes(h));
+          const g=col('grade'),sec=col('section'),no=col('schoolno','schoolnumber','teacherschoolno','teacherschoolnumber','classteacherschoolno'),nm=col('classteachername','teachername','teacher'),allow=col('allow2ndclass','allowsecondclass');
+          if(g<0||sec<0||(no<0&&nm<0))throw Error('Required CSV headers: Grade, Section, School No (or ClassTeacherName).');
+          if(!lines.length)throw Error('CSV is empty.');
+          const proposed=schoolClasses.map(c=>({...c})), seen=new Set();let added=0,updated=0;
+          for(const [i,line] of lines.entries()){
+            const a=parseCSVLine(line), grade=Number(String(a[g]||'').replace(/^grade\s*/i,'').trim()), section=String(a[sec]||'').trim();
+            if(!Number.isInteger(grade)||grade<1||grade>13||!section)throw Error('Row '+(i+2)+': invalid grade or section');
+            const name=grade+'-'+section, key=advKey(name);if(seen.has(key))throw Error('Duplicate class: '+name);seen.add(key);
+            const number=String(a[no]??'').trim(), oldName=String(a[nm]??'').trim();
+            const t=v23TeacherLookup(no>=0?number:oldName,no<0);
+            let c=proposed.find(c=>advKey(c.name)===key||advKey(c.id)===key);
+            const flag=allow>=0?['yes','true','1','ඔව්'].includes(advKey(a[allow])):Boolean(c?.allowSecondClass);
+            if(c){Object.assign(c,{grade,name,classTeacherId:t?.id||null,allowSecondClass:flag});updated++;}else{proposed.push({id:name,grade,name,classTeacherId:t?.id||null,allowSecondClass:flag});added++;}
           }
-
-          let addedCount = 0;
-          let updatedCount = 0;
-          let errorReport = [];
-
-          for (let i = 1; i < lines.length; i++) {
-            const rowNumber = i + 1;
-            const cols = parseCSVLine(lines[i]);
-
-            if (cols.length < 2) {
-              errorReport.push(`පේළිය ${rowNumber}: ශ්‍රේණිය සහ පන්තියේ අකුර/නම අනිවාර්ය වේ.`);
-              continue;
-            }
-
-            const gradeRaw = parseInt(cols[0].replace(/\D/g, ''));
-            const section = (cols[1] || "").replace(/^[="'\s]+|[="'\s]+$/g, '').trim();
-            const teacherNameRaw = (cols[2] || "").replace(/^[="'\s]+|[="'\s]+$/g, '').trim();
-            const allowSecondRaw = (cols[3] || "No").trim();
-
-            // ශ්‍රේණිය පරීක්ෂාව (1 සිට 13 දක්වා)
-            if (isNaN(gradeRaw) || gradeRaw < 1 || gradeRaw > 13) {
-              errorReport.push(`පේළිය ${rowNumber}: වලංගු නොවන ශ්‍රේණියකි ('${cols[0]}').`);
-              continue;
-            }
-
-            if (!section) {
-              errorReport.push(`පේළිය ${rowNumber}: පන්තියේ නම/අකුර හිස්ව පවතී.`);
-              continue;
-            }
-
-            const className = `${gradeRaw}-${section}`;
-            let assignedTeacherId = null;
-
-            // ගුරුවරයා දත්ත සමුදායේ සිටීදැයි පරීක්ෂා කිරීම (Strict Check)
-            if (teacherNameRaw && !/^(n\/?a|none|no|-)$/i.test(teacherNameRaw)) {
-              const matchedTeacher = teachers.find(t => t.name.trim().toLowerCase() === teacherNameRaw.toLowerCase());
-              
-              if (!matchedTeacher) {
-                // දත්ත සමුදායේ නැති නමක් නම් පන්තිය ඇතුළත් නොකර ප්‍රතික්ෂේප කරයි
-                errorReport.push(`පේළිය ${rowNumber} (${className}): '${teacherNameRaw}' නමින් ගුරුවරයෙකු දත්ත සමුදායේ නොමැත. පන්තිය ඇතුළත් නොකරන ලදි.`);
-                continue;
-              }
-
-              // එම ගුරුවරයා දැනටමත් වෙනත් පන්තියක පන්තිභාරව සිටීදැයි බැලීම
-              const alreadyAssigned = schoolClasses.filter(c => c.classTeacherId === matchedTeacher.id && c.name !== className);
-              const allowSecond = ["yes", "true", "1", "ඔව්"].includes(allowSecondRaw.toLowerCase());
-
-              if (alreadyAssigned.length >= 1 && !allowSecond && !alreadyAssigned.some(c => c.allowSecondClass)) {
-                errorReport.push(`පේළිය ${rowNumber} (${className}): '${matchedTeacher.name}' දැනටමත් '${alreadyAssigned[0].name}' පන්තිය භාරව සිටී (Allow 2nd Class 'Yes' ලෙස සකසන්න).`);
-                continue;
-              }
-
-              assignedTeacherId = matchedTeacher.id;
-            }
-
-            const allowSecondClass = ["yes", "true", "1", "ඔව්"].includes(allowSecondRaw.toLowerCase());
-
-            // පන්තිය දැනටමත් තිබේ නම් Update කරයි, නැතහොත් අලුතින් එක් කරයි
-            const existingClass = schoolClasses.find(c => c.name.toLowerCase() === className.toLowerCase() || c.id.toLowerCase() === className.toLowerCase());
-
-            if (existingClass) {
-              existingClass.grade = gradeRaw;
-              existingClass.name = className;
-              existingClass.classTeacherId = assignedTeacherId;
-              existingClass.allowSecondClass = allowSecondClass;
-              updatedCount++;
-            } else {
-              schoolClasses.push({
-                id: className,
-                grade: gradeRaw,
-                name: className,
-                classTeacherId: assignedTeacherId,
-                allowSecondClass: allowSecondClass
-              });
-              v32AddClassApplicability(schoolClasses[schoolClasses.length-1]);
-              addedCount++;
-            }
-          }
-
-          // දෝෂ වාර්තාව පරිශීලකයාට පෙන්වීම
-          if (errorReport.length > 0) {
-            const showCount = Math.min(errorReport.length, 6);
-            const errSummary = errorReport.slice(0, showCount).join("\n• ");
-            const moreCount = errorReport.length - showCount;
-            alert(`⚠️ පහත පන්තිවල දෝෂ හමු වූ බැවින් ඒවා ප්‍රතික්ෂේප කර මඟහරින ලදි:\n\n• ${errSummary}${moreCount > 0 ? `\n...සහ තවත් දෝෂ ${moreCount} ක්` : ''}`);
-          }
-
-          if (addedCount > 0 || updatedCount > 0) {
-            saveAllToStorage();
-            renderClassesList();
-            populateClassSelects();
-            renderClassTimetableGrid();
-            v32RefreshClassDependents();
-            alert(`✅ සාර්ථකයි!\n• අලුතින් එක් කළ පන්ති: ${addedCount}\n• යාවත්කාලීන කළ පන්ති: ${updatedCount}`);
-          } else if (errorReport.length === 0) {
-            alert("ගොනුවේ කිසිදු නව හෝ යාවත්කාලීන කිරීමට සුදුසු පන්ති දත්ත හමු නොවීය.");
-          }
-        } catch (err) {
-          console.error("Classes CSV Upload Error:", err);
-          alert("CSV ගොනුව කියවීමේදී දෝෂයක් හටගැනිණි.");
-        }
-      };
-
-      reader.readAsText(file, "UTF-8");
+          v23ValidateAssignments(proposed);
+          if(!confirm('Add '+added+' / Update '+updated+' classes?'))return;
+          const oldIds=new Set(schoolClasses.map(c=>c.id));schoolClasses=proposed;for(const c of schoolClasses)if(!oldIds.has(c.id))v32AddClassApplicability(c);
+          v23RefreshClasses();alert('CSV saved: '+added+' added, '+updated+' updated.');
+        }catch(err){alert(err.message+' — No changes saved.');}
+      };reader.readAsText(file,'UTF-8');
+    }
+    function openBulkClassTeacherNumbers(){
+      const old=document.getElementById('v23ClassNumbers');if(old)old.remove();
+      const d=document.createElement('dialog');d.id='v23ClassNumbers';d.className='rounded-2xl p-4 w-[95vw] max-w-2xl shadow-xl border border-slate-200 backdrop:bg-slate-900/60';
+      const baseline=JSON.stringify(schoolClasses);const list=[...schoolClasses].sort(v7ClassSort);
+      d.innerHTML='<h3 class="font-bold text-indigo-900 mb-2">පන්තිභාර ගුරුවරුන් එකවර වෙනස් කරන්න</h3><p class="text-xs mb-2">පාසල් ගුරු අංකය ඇතුළත් කරන්න. හිස් අංකයක් = පැවරීම ඉවත් කිරීම.</p><div class="max-h-[60vh] overflow-auto"><table class="w-full text-xs"><thead><tr class="bg-slate-100"><th class="p-2 text-left">පන්තිය</th><th class="p-2 text-left">School No</th><th class="p-2 text-left">ගුරු නම</th></tr></thead><tbody></tbody></table></div><div class="flex justify-end gap-2 mt-3"><button type="button" data-cancel class="border rounded-lg px-3 py-2 text-xs">Cancel</button><button type="button" data-save class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-xs font-bold">Save All</button></div>';
+      const inputs=[];for(const c of list){const tr=document.createElement('tr');tr.className='border-b';const t=teachers.find(t=>advKey(t.id)===advKey(c.classTeacherId));const td=document.createElement('td');td.className='p-2 font-bold';td.textContent=c.name;const cell=document.createElement('td');const inp=document.createElement('input');inp.type='text';inp.className='border rounded-lg p-1.5 w-28';inp.value=String(t?.schoolNo??'');cell.append(inp);const name=document.createElement('td');name.className='p-2';const initial=inp.value;const refresh=()=>{try{name.textContent=inp.value===initial?(t?.name||'—'):(v23TeacherLookup(inp.value)?.name||'—');name.classList.remove('text-red-600');}catch(e){name.textContent=e.message;name.classList.add('text-red-600');}};inp.addEventListener('input',refresh);refresh();tr.append(td,cell,name);d.querySelector('tbody').append(tr);inputs.push({c,inp,initial});}
+      d.querySelector('[data-cancel]').onclick=()=>d.close();d.addEventListener('close',()=>d.remove());
+      d.querySelector('[data-save]').onclick=()=>{try{if(JSON.stringify(schoolClasses)!==baseline)throw Error('Class data changed. Close and reopen this window.');const plan=schoolClasses.map(c=>({...c}));for(const {c,inp,initial} of inputs){if(inp.value===initial)continue;plan.find(x=>x.id===c.id).classTeacherId=v23TeacherLookup(inp.value)?.id||null;}v23ValidateAssignments(plan);if(!confirm('Save all class teacher changes?'))return;schoolClasses=plan;d.close();v23RefreshClasses();}catch(e){alert(e.message+' — No changes saved.');}};
+      document.body.append(d);d.showModal();
     }
 
 // =========================================================================
@@ -17280,12 +17216,18 @@ function refreshClassWhatsApp(){
   const scope=document.getElementById('classWaScope').value,g=document.getElementById('classWaGrade'),t=document.getElementById('classWaTeacher');g.classList.toggle('hidden',scope!=='grade');t.classList.toggle('hidden',scope!=='individual');
   classWaOpened=new Set();const seen=new Set();let missing=0,duplicates=0;classWaQueue=[];
   const recipients=classWaRecipients(scope,g.value,t.value);classWaRecipientCount=recipients.length;
-  for(const teacher of recipients){let phone=formatPhoneForWhatsApp(String(teacher.phone||''));if(/^7\d{8}$/.test(phone))phone='94'+phone;if(!/^947\d{8}$/.test(phone)&&!/^\d{10,15}$/.test(phone)){missing++;continue;}if(seen.has(phone)){duplicates++;continue;}seen.add(phone);classWaQueue.push({name:teacher.name,phone});}
+  for(const teacher of recipients){let phone=formatPhoneForWhatsApp(String(teacher.phone||''));if(/^7\d{8}$/.test(phone))phone='94'+phone;if(!/^947\d{8}$/.test(phone)&&!/^\d{10,15}$/.test(phone)){missing++;continue;}if(seen.has(phone)){duplicates++;continue;}seen.add(phone);classWaQueue.push({id:teacher.id,name:teacher.name,phone});}
   document.getElementById('classWaStatus').dataset.summary=classWaQueue.length+' unique numbers | '+missing+' missing/invalid | '+duplicates+' duplicates skipped';renderClassWhatsAppQueue();
 }
 function renderClassWhatsAppQueue(){const list=document.getElementById('classWaList');list.replaceChildren();classWaQueue.forEach((item,i)=>{const row=document.createElement('div');row.className='flex items-center justify-between gap-2 py-2 text-xs';const name=document.createElement('span');name.textContent=item.name+' · +'+item.phone+(classWaOpened.has(i)?' · Opened':'');const b=document.createElement('button');b.type='button';b.className='border rounded px-2 py-1 text-emerald-700';b.textContent=classWaOpened.has(i)?'Reopen':'Open';b.onclick=()=>openClassWhatsAppItem(i);row.append(name,b);list.append(row);});const status=document.getElementById('classWaStatus');status.textContent=status.dataset.summary+' | '+classWaOpened.size+' opened (not confirmed sent)';const remaining=classWaQueue.length-classWaOpened.size;const next=document.getElementById('classWaNext'),reset=document.getElementById('classWaReset');next.disabled=remaining===0;next.textContent=remaining?'Open Next WhatsApp ('+remaining+')':'No pending chats';reset.disabled=classWaOpened.size===0;const info=document.getElementById('classWaInfo');info.textContent=!classWaQueue.length?(!classWaRecipientCount?'තෝරාගත් කාණ්ඩයට ගුරුවරුන් හමු නොවීය. ලබන්නන් තේරීම පරීක්ෂා කරන්න.':'WhatsApp සඳහා වලංගු අංක හමු නොවීය. ගුරුවරුන්ගේ දුරකථන අංක පරීක්ෂා කරන්න.'):(remaining?'තව විවෘත කිරීමට ඇති Chats: '+remaining:'සියලු Chats විවෘත කර ඇත. යැවූ බව තහවුරු කර නැත. Reopen හෝ Reset Queue භාවිත කළ හැකියි.');}
 function resetClassWhatsAppQueue(){classWaOpened.clear();renderClassWhatsAppQueue();}
-function openClassWhatsAppItem(i){const message=document.getElementById('classWaMessage').value.trim(),item=classWaQueue[i];if(!message){alert('පණිවිඩයක් ඇතුළත් කරන්න.');return;}if(!item)return;const w=window.open('about:blank','_blank');if(!w){alert('Allow pop-ups to open WhatsApp.');return;}w.opener=null;w.location.href='https://wa.me/'+item.phone+'?text='+encodeURIComponent(message);classWaOpened.add(i);renderClassWhatsAppQueue();}
+function classWaPersonalizedMessage(item, body){
+  const teacher=teachers.find(t=>advKey(t.id)===advKey(item.id)) || item;
+  const classes=schoolClasses.filter(c=>advKey(c.classTeacherId)===advKey(item.id)).slice().sort(v7ClassSort).map(c=>c.name||c.id);
+  const heading=classes.length ? 'පන්තිය: '+classes.join(', ')+'\n' : '';
+  return heading+'ගුරු නම: '+teacher.name+'\n\n'+body.trim()+'\n\nමීට,\nපාසල් පරිපාලනය';
+}
+function openClassWhatsAppItem(i){const body=document.getElementById('classWaMessage').value.trim(),item=classWaQueue[i];if(!body){alert('පණිවිඩයක් ඇතුළත් කරන්න.');return;}if(!item)return;const message=classWaPersonalizedMessage(item,body);const w=window.open('about:blank','_blank');if(!w){alert('Allow pop-ups to open WhatsApp.');return;}w.opener=null;w.location.href='https://wa.me/'+item.phone+'?text='+encodeURIComponent(message);classWaOpened.add(i);renderClassWhatsAppQueue();}
 function openNextClassWhatsApp(){const i=classWaQueue.findIndex((_,i)=>!classWaOpened.has(i));if(i<0){renderClassWhatsAppQueue();return;}openClassWhatsAppItem(i);}
 
 // V5: medium-aware class assignment, using the existing parallel scheduling engine.
