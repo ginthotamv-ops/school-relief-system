@@ -5354,7 +5354,7 @@ function renderClassTimetableGrid() {
   }
 
   function getTeachersFromSlotObj(s) {
-    if (Array.isArray(s.teacherIds)) return advSlotIds(s).map(advKey);
+    if (Array.isArray(s.teacherIds)||Object.values(s.basketItems||{}).length) return advSlotIds(s).map(advKey);
     const list = new Set();
     if (s.teacherId && s.teacherId !== "NONE" && s.teacherId !== "EXCLUDED") {
       list.add(String(s.teacherId).trim().toLowerCase());
@@ -7108,6 +7108,7 @@ function handleSlotDrop(event, targetClassId, day, period) {
     if (!comb) return;
 
     const targetClasses = (comb.targetClassIds || []).map(id => String(id).trim());
+    try { const proposed = targetClasses.map(cId=>({classId:cId,day,period,subject:comb.name,combinedSubjectId:comb.id,groupCode:comb.groupCode,isCombined:true,basketItems:(comb.subjects||[]).map(sub=>v12BasketItem(advClass(cId),sub,day))})); v12ValidateBasketChanges(scheduleList.filter(s=>!targetClasses.some(c=>advClass(c)===advClass(s.classId))||normalizeDayNumber(s.day)!==day||Number(s.period)!==period).concat(proposed),proposed,scheduleList); } catch(e){alert(e.message);return;}
 
     // කාණ්ඩයේ කිසියම් හෝ පන්තියක මෙම වේලාවේ දැනටමත් විෂයන් ඇත්දැයි සෙවීම
     const conflictingSlots = [];
@@ -7162,8 +7163,7 @@ function handleSlotDrop(event, targetClassId, day, period) {
 
       // ගුරුවරුන් ස්වයංක්‍රීයව හඳුනාගැනීම
       const basketItems = (comb.subjects || []).map(subName => {
-        const teacherId = advIds(getAssignedTeacherIdForClass(cls,subName))[0] || null;
-        return { subject: subName, teacherId };
+        return v12BasketItem(cls,subName,day);
       });
 
       scheduleList.push({
@@ -7628,7 +7628,7 @@ if (statusFilter === "INCOMPLETE") {
   }
 
   function extractTeachersFromSlot(s) {
-    if (Array.isArray(s.teacherIds)) return advSlotIds(s).map(advKey);
+    if (Array.isArray(s.teacherIds)||Object.values(s.basketItems||{}).length) return advSlotIds(s).map(advKey);
     const list = new Set();
     if (s.teacherId && s.teacherId !== "NONE" && s.teacherId !== "EXCLUDED") {
       list.add(String(s.teacherId).trim().toLowerCase());
@@ -9054,11 +9054,7 @@ function executeAutoFillProcess() {
 
             const basketItems = (comb.subjects || []).map(subName => {
               const subKey = typeof cleanSubjectKey === "function" ? cleanSubjectKey(subName) : subName.trim().toLowerCase();
-              const tid = (classObj && classObj.subjectTeachers && classObj.subjectTeachers[subKey]) || null;
-              if (tid && !isTeacherFree(tid, d, p)) {
-                allTeachersFree = false;
-              }
-              return { subject: subName, teacherId: tid };
+              try { const item=v12BasketItem(classObj,subName,d); if(advSlotIds(item).some(id=>!isTeacherFree(id,d,p)))allTeachersFree=false; return item; } catch(e){allTeachersFree=false;return {subject:subName,teacherId:null};}
             });
 
             classBasketMap[cId] = basketItems;
@@ -9501,7 +9497,7 @@ window.removeTimetableSlot = removeTimetableSlot;
           let existingSlot = masterSchedule.find(s => s.classId === cls.id && s.day === day && s.period === p);
           if (gradeSlot) {
             if (gradeSlot.isBasket) {
-              const basketItems = (gradeSlot.basketSubjects || []).map(sub => ({ subject: sub, teacherId: null }));
+              const basketItems = (gradeSlot.basketSubjects || []).map(sub => v12BasketItem(cls,sub,day));
               if (existingSlot) { existingSlot.isBasket = true; existingSlot.basketItems = basketItems; }
               else { masterSchedule.push({ classId: cls.id, day, period: p, isBasket: true, basketItems, isCombined: false, combinedWithClasses: [] }); }
             } else if (gradeSlot.subject) {
@@ -9650,8 +9646,9 @@ window.removeTimetableSlot = removeTimetableSlot;
           }
         }
         if (basketItems.length === 0) { alert("අවම වශයෙන් එක් කාණ්ඩ විෂයක් තෝරන්න."); return; }
+        let v12ManualPlan; try { v12ManualPlan=allSessionClasses.map(cid=>({classId:cid,day,period,isBasket:true,isCombined:allSessionClasses.length>1,combinedWithClasses:allSessionClasses.filter(c=>c!==cid),basketItems:basketItems.map(b=>v12BasketItem(advClass(cid),b.subject,day,b.teacherId))})); const old=masterSchedule.filter(s=>allSessionClasses.some(c=>advClass(c)===advClass(s.classId))&&normalizeDayNumber(s.day)===normalizeDayNumber(day)&&Number(s.period)===Number(period)); if(old.some(s=>s.isLocked))throw Error('Locked period'); v12ValidateBasketChanges(masterSchedule.filter(s=>!old.includes(s)).concat(v12ManualPlan),v12ManualPlan,masterSchedule); }catch(e){alert(e.message);return;}
         masterSchedule = masterSchedule.filter(s => !(allSessionClasses.includes(s.classId) && s.day === day && s.period === period));
-        allSessionClasses.forEach(cls => { const others = allSessionClasses.filter(c => c !== cls); masterSchedule.push({ classId: cls, day, period, isBasket: true, basketItems: basketItems, isCombined: others.length > 0, combinedWithClasses: others }); });
+        masterSchedule.push(...v12ManualPlan);
       }
 
       saveAllToStorage();
@@ -17401,3 +17398,26 @@ function mmPlanExistingPeriods(cls,cs,groups,members=[cls]){
  for(const id of ids){const t=teachers.find(t=>advKey(t.id)===advKey(id));const limit=t?.allowOver35?40:35;if(after.weekly(id)>limit&&after.weekly(id)>before.weekly(id))throw Error(`${t?.name||id}: weekly timetable exceeds ${limit} periods. No changes saved.`);}
  return plan;
 }
+
+// V12: persist every actual basket teacher, including parallel medium metadata.
+function v12BasketItem(cls,subject,day,fallback){
+ const rule=advRule(cls,subject), excluded=advKey(getAssignedTeacherIdForClass(cls,subject))==='excluded';
+ const ids=excluded?[]:rule?.enabled?resolveTeachersForDay(cls,subject,day):advCanonical(fallback===undefined?getAssignedTeacherIdForClass(cls,subject):fallback);
+ if(!excluded&&rule?.enabled&&!advRegistered(ids))throw Error(`${cls?.name}: ${subject} — invalid advanced teacher assignment`);
+ return {subject,teacherId:ids[0]||null,...advSlotFields(cls,subject,day,ids)};
+}
+function v12ValidateBasketChanges(proposed,changed,before){
+ const sig=(s,id)=>Object.values(s.basketItems||{}).length?Object.values(s.basketItems).filter(b=>advHasTeacher(b,id)).map(b=>cleanSubjectKey(b.subject)+':'+(advSlotGroups(b).find(g=>advIds(g.teacherIds).some(x=>advKey(x)===advKey(id)))?.medium||'')).sort().join('|'):cleanSubjectKey(s.subject)+':'+(advSlotGroups(s).find(g=>advIds(g.teacherIds).some(x=>advKey(x)===advKey(id)))?.medium||'');
+ const ids=new Set();
+ for(const s of changed){const all=Object.values(s.basketItems||{}).flatMap(advSlotIds).map(advKey);if(new Set(all).size!==all.length)throw Error(`${s.classId}: duplicate teacher within basket`);
+ for(const id of all){ids.add(id);for(const o of proposed){if(o===s||normalizeDayNumber(o.day)!==normalizeDayNumber(s.day)||Number(o.period)!==Number(s.period)||!advHasTeacher(o,id))continue;
+ const linked=(s.combinedSubjectId&&s.combinedSubjectId===o.combinedSubjectId)||(advIds(s.combinedWithClasses).some(c=>advClass(c)===advClass(o.classId))&&advIds(o.combinedWithClasses).some(c=>advClass(c)===advClass(s.classId)));
+ if(!(linked&&advClass(s.classId)!==advClass(o.classId)&&sig(s,id)===sig(o,id)))throw Error(`${timetableTeacherLabel(id)}: ${s.classId} / ${o.classId}, ${DAYS[normalizeDayNumber(s.day)]}, P${s.period}: teacher clash. No changes saved.`);}}
+ }
+ const a=v3WorkloadIndex(before),b=v3WorkloadIndex(proposed);for(const id of ids){const t=teachers.find(t=>advKey(t.id)===id),limit=t?.allowOver35?40:35;if(b.weekly(id)>limit&&b.weekly(id)>a.weekly(id))throw Error(`${timetableTeacherLabel(id)}: weekly limit ${limit} exceeded.`);}
+}
+async function v12RepairBasketTeachers(){
+ try{const before=masterSchedule,changed=[];const proposed=before.map(s=>{const cls=advClass(s.classId),items=Object.values(s.basketItems||{});if(!items.length)return s;let modified=false;const nextItems=items.map(b=>{if(!advRule(cls,b.subject)?.enabled)return b;const next={...b,...v12BasketItem(cls,b.subject,s.day)};if(advRule(cls,b.subject)?.mode!=='PARALLEL_MEDIUM')delete next.parallelGroups;if(JSON.stringify(next)!==JSON.stringify(b))modified=true;return next;});if(!modified)return s;const next={...s,basketItems:nextItems,teacherIds:advIds(nextItems.flatMap(advSlotIds))};next.teacherId=next.teacherIds[0]||null;delete next.parallelGroups;changed.push(next);return next;});
+ if(!changed.length){alert('Basket teacher assignments already synchronized.');return;}v12ValidateBasketChanges(proposed,changed,before);if(!confirm(`Synchronize ${changed.length} basket periods? Dates, period numbers and locks remain unchanged.`))return;masterSchedule=proposed;window.masterSchedule=proposed;const pending=saveAllToStorage(true);refreshAllUI();renderGradeTimetableGrid();const result=await pending;alert(result==='cloud'?'Basket teachers synchronized to Firebase.':'Basket teachers synchronized locally.');}catch(e){alert(e.message);}
+}
+window.v12RepairBasketTeachers=v12RepairBasketTeachers;
