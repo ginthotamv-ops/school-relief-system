@@ -3991,7 +3991,7 @@ function getPedagogicalScore(subjectOrTask, day, startPeriod, existingSlotsForCl
   if (targetLab && fullSchedule) {
     // එම දිනයේ පාසලේ මෙම Lab එක දැනට භාවිත වන වාර ගණන
     const labUsageCount = fullSchedule.filter(s => 
-      s && s.labId === targetLab.id && Number(s.day) === Number(day)
+      s && s.labId === targetLab.id && normalizeDayNumber(s.day) === normalizeDayNumber(day)
     ).length;
 
     // දිනකට lab එක වැඩිපුර පාවිච්චි වී ඇත්නම් ලකුණු අඩු කර අඩුවෙන් පාවිච්චි වන දිනවලට විසුරුවයි
@@ -4104,6 +4104,46 @@ function getPedagogicalScore(subjectOrTask, day, startPeriod, existingSlotsForCl
 }
 
 window.getPedagogicalScore = getPedagogicalScore;
+
+// V30: soft preferences shared by FAST, FILL_REMAINING and the advanced solver.
+function v30TaskTeachers(task,day) {
+  if (!task.isBasket) return advTaskIds(task,day);
+  const plan=unifiedBasketPlan(task,day);
+  return plan?advIds([...plan.values()].flatMap(items=>items.flatMap(advSlotIds))):[];
+}
+function v30Priority(task) {
+  const selected=new Set(advIds(timetableConfig.priorityTeacherIds).map(advKey));
+  return [0,1,2,3,4].some(d=>v30TaskTeachers(task,d).some(id=>selected.has(advKey(id))))?1:0;
+}
+function v30Preference(task,day,period,schedule) {
+  const ids=new Set(v30TaskTeachers(task,day).map(advKey));
+  const selected=new Set(advIds(timetableConfig.priorityTeacherIds).map(advKey));
+  const cids=task.isBasket?(task.linkedClassIds||[task.classId]):[task.classId];
+  const classes=cids.map(advClass).filter(Boolean);
+  let score=0;
+  if(timetableConfig.prioritizeClassTeacher!==false && period<=2) {
+    const plan=task.isBasket?unifiedBasketPlan(task,day):null;
+    for(const cls of classes) {
+      const local=plan?advIds((plan.get(advKey(cls.id))||[]).flatMap(advSlotIds)): [...ids];
+      if(local.some(id=>advKey(id)===advKey(cls.classTeacherId))) score+=period===1?180:145;
+    }
+  }
+  if([...ids].some(id=>selected.has(id))) score+=period<=4?35:15;
+  const grades=new Set(classes.map(c=>cleanGradeNum(c.grade)));
+  const groups=new Set(classes.map(c=>getSectionOfGrade(c.grade)));
+  for(const slot of schedule) {
+    if(normalizeDayNumber(slot.day)!==normalizeDayNumber(day) || !advSlotIds(slot).some(id=>ids.has(advKey(id))))continue;
+    const p=Number(slot.period), end=period+Number(task.chunkSize||1)-1;
+    // Only consecutive teaching periods in the same half-day imply a tight transfer.
+    if(!((p===period-1 && period!==5)||(p===end+1 && p!==5)))continue;
+    const cls=advClass(slot.classId);if(!cls)continue;
+    if(grades.has(cleanGradeNum(cls.grade)))score+=95;
+    else if(groups.has(getSectionOfGrade(cls.grade)))score+=25;
+    else score-=120;
+  }
+  return score;
+}
+
     
 // =========================================================================
 // 5. වලංගුතා පරීක්ෂාව (INTERVAL, CLASH, RELIGIOUS & CONSECUTIVE VALIDATION)
@@ -4145,7 +4185,7 @@ function isPlacementValid(scheduleList, task, day, startPeriod, isSingleClass = 
   }
 
   // 3. ආගමික විෂය නීති
-  if (typeof isReligiousSubject === "function" && isReligiousSubject(task.subject)) {
+  if (typeof isReligiousSubject === "function" && [task.subject,...(task.basketSubjects||[])].some(isReligiousSubject)) {
     for (let p of targetPeriods) {
       if (p === 6) return false;
       if (Number(day) === 4 && (p === 7 || p === 8)) return false;
@@ -4160,6 +4200,14 @@ function isPlacementValid(scheduleList, task, day, startPeriod, isSingleClass = 
   if (targetLab) {
     if (!advRoomFree(scheduleList,[{roomId:targetLab.id}],day,targetPeriods) && scheduleList.some(s=>normalizeDayNumber(s.day)===normalizeDayNumber(day)&&targetPeriods.includes(Number(s.period))&&advSlotGroups(s).some(g=>advKey(g.roomId)===advKey(targetLab.id)))) return false;
     const maxCapacity = Number(targetLab.capacity) || 1;
+    const labType=getRequiredLabType(task.subject);
+    const configuredCap=Number(cfg.labCapacities?.[labType]);
+    if(labType && configuredCap>0) {
+      for(const p of targetPeriods) {
+        const occupied=new Set(scheduleList.filter(s=>normalizeDayNumber(s.day)===normalizeDayNumber(day)&&Number(s.period)===p&&s.labId&&getRequiredLabType(s.subject)===labType).map(s=>advKey(s.classId)));
+        if(occupied.size+(task.isBasket?(task.linkedClassIds||[task.classId]).length:1)>configuredCap)return false;
+      }
+    }
     for (let p of targetPeriods) {
       const occupyingClasses = new Set();
       scheduleList.forEach(s => {
@@ -4319,7 +4367,7 @@ async function runAutomatedTimetableGenerator(mode = "FAST", targetClassId = nul
     'Combined Group නිසා පහත පන්ති එකට සකස් කළ යුතුය: '+targetClasses.map(c=>c.name||c.id).join(', ')+
     (fillRemaining?'\nපවතින සියලු වාර ආරක්ෂා වේ. හිස් වාර පමණක් පිරවීමට ඉදිරියට යන්නද?':'\nLocked periods වෙනස් නොවේ. මෙම පන්තිවල අනෙක් කාලච්ඡේද නැවත සකස් වේ. ඉදිරියට යන්නද?'))) return;
   const scope = new Set(targetClasses.map(c=>advKey(c.id)));
-  for(const slot of scheduleList){const items=Object.values(slot.basketItems||{});if(items.length===1&&advSlotGroups(slot).length&&!advSlotGroups(items[0]).length){items[0].parallelGroups=slot.parallelGroups;}}
+  // V30: retained slots are read-only; legacy medium metadata is checked below, not rewritten.
   const workingSchedule = scheduleList.filter(s=>fillRemaining || !scope.has(advKey(advClass(s.classId)?.id||s.classId)) || Boolean(s.isLocked));
   if (!isSingleClass) targetClasses.sort((a,b)=>cleanGradeNum(b.grade)-cleanGradeNum(a.grade));
 
@@ -4426,6 +4474,8 @@ async function runAutomatedTimetableGenerator(mode = "FAST", targetClassId = nul
       attempts++;
       const tempSchedule=[...workingSchedule], idx=v5ScheduleIndex(tempSchedule);
       const order=taskQueue.map((t,i)=>({t,i,j:pass?Math.random()*70:0})).sort((a,b)=>
+        (Number(Boolean(b.t.isBasket))-Number(Boolean(a.t.isBasket))) ||
+        (v30Priority(b.t)-v30Priority(a.t)) ||
         (Number(constrained(b.t))-Number(constrained(a.t))) ||
         (Number(b.t.chunkSize)-Number(a.t.chunkSize)) ||
         ((b.t.priority||0)+b.j-(a.t.priority||0)-a.j) || a.i-b.i).map(x=>x.t);
@@ -4436,7 +4486,7 @@ async function runAutomatedTimetableGenerator(mode = "FAST", targetClassId = nul
         for(const day of days)for(const period of periods){
           if(!idx.quickFree(t,day,period)||!isPlacementValid(idx.relevant(t,day,period),t,day,period,isSingleClass))continue;
           const has=classSlots.some(s=>normalizeDayNumber(s.day)===day && (t.isBasket?s.combinedSubjectId===t.combinedSubjectId:!s.isCombined&&cleanSubjectKey(s.subject)===cleanSubjectKey(t.subject)));
-          const score=(has?-300:1000)+getPedagogicalScore({...t,teacherId:advTaskIds(t,day)[0]||null},day,period,classSlots,tempSchedule)+(pass?Math.random()*250:0);
+          const score=(has?-300:1000)+getPedagogicalScore({...t,teacherId:advTaskIds(t,day)[0]||null},day,period,classSlots,tempSchedule)+v30Preference(t,day,period,tempSchedule)+(pass?Math.random()*90:0);
           if(score>bestScore){bestScore=score;bestSlot={day,period};}
         }
         if(bestSlot&&!isPlacementValid(tempSchedule,t,bestSlot.day,bestSlot.period,isSingleClass))return null;
@@ -4521,6 +4571,8 @@ async function runAutomatedTimetableGenerator(mode = "FAST", targetClassId = nul
             } else {
               score = Math.random() * 100;
             }
+
+            score += v30Preference(task,d,p,tempSchedule);
 
             // 🌟🌟🌟 රන් නීතිය (GOLDEN RULE): 
             // එම දිනයේ මෙම විෂය කිසිසේත්ම නැතිනම් (Zero-Day) +1000 ක ඉහළම ප්‍රමුඛතාවක් දෙයි!
@@ -4626,6 +4678,7 @@ async function runAutomatedTimetableGenerator(mode = "FAST", targetClassId = nul
       if(!confirm(msg+'\nSave this partial timetable? '+(fillRemaining?'Existing periods retained.':'Unlocked periods in selected scope will be replaced.'))){alert('Existing timetable unchanged.');return;}
       if(snapshot()!==baseline){alert('School data changed. Existing timetable unchanged.');return;}
     }
+    if(!workingSchedule.every(s=>outcome.resultSchedule.includes(s))) {alert('Retained periods changed. Existing timetable unchanged.');return;}
     if (Array.isArray(scheduleList)) {
       scheduleList.length = 0;
       scheduleList.push(...outcome.resultSchedule);
@@ -4890,7 +4943,8 @@ function buildTimetableTaskQueue(targetClasses, workingSchedule) {
     }
     for(const t of lists[0])ordinary.push({...t,isBasket:true,isCombined:true,combinedSubjectId:id,groupCode:members[0].combinedSubjectGroups[cleanSubjectKey(t.subject)],basketSubjects:[t.subject],linkedClassIds:members.map(c=>c.id),priority:250+t.priority});
   }
-  ordinary.sort((a,b)=>b.priority-a.priority);
+  const priorities=new Map(ordinary.map(t=>[t,v30Priority(t)]));
+  ordinary.sort((a,b)=>Number(Boolean(b.isBasket))-Number(Boolean(a.isBasket)) || priorities.get(b)-priorities.get(a) || b.priority-a.priority);
   return ordinary;
 }
 
