@@ -14414,156 +14414,69 @@ window.saveCombinedSubjectConfiguration = saveCombinedSubjectConfiguration;
 // 🖨️ A4 CUSTOMIZABLE PRINT ENGINE (1, 2, හෝ 4 per A4 Sheet) - SYNTAX SAFE
 // =========================================================================
 function printCustomTimetables(type = 'CLASS', layout = '2') {
-  const items = type === 'CLASS' ? (window.schoolClasses || []) : (window.teachers || []);
-  if (!items || items.length === 0) {
-    alert("මුද්‍රණය කිරීමට කිසිදු දත්තයක් හමු නොවීය.");
-    return;
-  }
-
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) {
-    alert("කරුණාකර Popup Blocker එක අක්‍රිය කර නැවත උත්සාහ කරන්න.");
-    return;
-  }
-
-  const days = ["සඳුදා", "අඟහරුවාදා", "බදාදා", "බ්‍රහස්පතින්දා", "සිකුරාදා"];
-
-  function matchDay(sDay, targetIdx) {
-    if (typeof normalizeDayNumber === "function") return normalizeDayNumber(sDay) === normalizeDayNumber(targetIdx);
-    if (Number(sDay) === targetIdx) return true;
-    const sinhalaDays = ["සඳුදා", "අඟහරුවාදා", "බදාදා", "බ්‍රහස්පතින්දා", "සිකුරාදා"];
-    return sinhalaDays.indexOf(String(sDay).trim()) === targetIdx;
-  }
-
-  const itemsPerPage = layout === '1' ? 1 : (layout === '4' ? 4 : 2);
-  const pages = [];
-  for (let i = 0; i < items.length; i += itemsPerPage) {
-    pages.push(items.slice(i, i + itemsPerPage));
-  }
-
-  // 1 සිට 8 දක්වා Header තීරු සෑදීම (Nested backticks රහිතව)
-  let periodHeadersHtml = '';
-  for (let p = 1; p <= 8; p++) {
-    periodHeadersHtml += '<th>' + p + '</th>';
-  }
-
-  let htmlContent = '<!DOCTYPE html>' +
-    '<html lang="si">' +
-    '<head>' +
-    '<meta charset="UTF-8">' +
-    '<title>කාලසටහන් මුද්‍රණය</title>' +
-    '<style>' +
-    '  @page { size: A4 portrait; margin: 8mm; }' +
-    '  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }' +
-    '  body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; background: #fff; }' +
-    '  .print-page { width: 100%; min-height: 275mm; max-height: 280mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; break-after: page; }' +
-    '  .print-page:last-child { page-break-after: auto; break-after: auto; }' +
-    '  .layout-1 .card { height: 100%; display: flex; flex-direction: column; justify-content: space-between; }' +
-    '  .layout-2 .card { height: 48.5%; display: flex; flex-direction: column; justify-content: space-between; }' +
-    '  .layout-4 { display: grid !important; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6mm; }' +
-    '  .layout-4 .card { height: 100%; display: flex; flex-direction: column; justify-content: space-between; }' +
-    '  .card { border: 1.5px solid #1e293b; border-radius: 8px; padding: 6px 8px; background: #fff; }' +
-    '  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #1e293b; padding-bottom: 4px; margin-bottom: 4px; }' +
-    '  .title { font-size: ' + (layout === '4' ? '11px' : '13px') + '; font-weight: 900; margin: 0; }' +
-    '  .school-name { font-size: ' + (layout === '4' ? '9px' : '10px') + '; font-weight: 700; color: #475569; }' +
-    '  table { width: 100%; border-collapse: collapse; text-align: center; font-size: ' + (layout === '4' ? '8px' : (layout === '2' ? '9.5px' : '11px')) + '; table-layout: fixed; }' +
-    '  th, td { border: 1px solid #334155; padding: ' + (layout === '4' ? '2px 1px' : '4px 2px') + '; overflow: hidden; word-break: break-word; }' +
-    '  th { background-color: #f1f5f9; font-weight: 800; }' +
-    '  .day-col { background-color: #f8fafc; font-weight: 700; width: ' + (layout === '4' ? '40px' : '65px') + '; }' +
-    '  .footer { font-size: 7.5px; color: #94a3b8; text-align: right; margin-top: 3px; }' +
-    '  .sub-name { font-weight: 800; color: #0f172a; line-height: 1.1; display: block; }' +
-    '  .meta-tag { font-size: ' + (layout === '4' ? '6.5px' : '8px') + '; color: #475569; font-weight: 700; display: block; }' +
-    '</style>' +
-    '</head>' +
-    '<body>';
-
-  pages.forEach(pageItems => {
-    htmlContent += '<div class="print-page layout-' + layout + '">';
-
-    pageItems.forEach(item => {
-      const isClassType = type === 'CLASS';
-      const title = isClassType ? ((item.name || item.id) + ' පන්ති කාලසටහන') : (item.name + ' ගුරු කාලසටහන');
-      const itemId = String(item.id || '').trim().toLowerCase();
-      const itemName = String(item.name || '').trim().toLowerCase();
-
-      htmlContent += '<div class="card">' +
-        '<div>' +
-        '<div class="header">' +
-        '<span class="title">' + title + '</span>' +
-        '<span class="school-name">නෙළුව ජාතික පාසල</span>' +
-        '</div>' +
-        '<table>' +
-        '<thead>' +
-        '<tr><th class="day-col">දින</th>' + periodHeadersHtml + '</tr>' +
-        '</thead>' +
-        '<tbody>';
-
-      days.forEach((dayName, dIdx) => {
-        htmlContent += '<tr><td class="day-col">' + dayName + '</td>';
-
-        for (let p = 1; p <= 8; p++) {
-          const slot = (window.masterSchedule || []).find(s => {
-            if (!matchDay(s.day, dIdx) || Number(s.period) !== p) return false;
-
-            if (isClassType) {
-              const cId = String(s.classId || '').trim().toLowerCase();
-              return cId === itemId || cId === itemName;
-            } else {
-              const tId = String(s.teacherId || '').trim().toLowerCase();
-              if (advHasTeacher(s,itemId) || (tId && tId === itemName)) return true;
-
-              if (Array.isArray(s.basketItems)) {
-                return s.basketItems.some(b => {
-                  const btId = String(b.teacherId || '').trim().toLowerCase();
-                  return advHasTeacher(b,itemId) || advHasTeacher(b,itemName);
-                });
-              }
-              return false;
-            }
-          });
-
-          let cellText = "-";
-          if (slot) {
-            if (isClassType) {
-              cellText = '<span class="sub-name">' + advEscape(slot.subject) + '</span>' + (advSlotIds(slot).length ? '<span class="meta-tag">'+timetableTeacherHtml(advTeacherNames(slot))+'</span>' : '');
-            } else {
-              let displaySubject = slot.subject;
-              if (Array.isArray(slot.basketItems)) {
-                const myBasket = slot.basketItems.find(b => {
-                  const btId = String(b.teacherId || '').trim().toLowerCase();
-                  return advHasTeacher(b,itemId) || advHasTeacher(b,itemName);
-                });
-                if (myBasket) displaySubject = myBasket.subject;
-              }
-              cellText = '<span class="sub-name">' + displaySubject + '</span><span class="meta-tag">(' + slot.classId + ')</span>';
-            }
-          }
-
-          htmlContent += '<td>' + cellText + '</td>';
-        }
-        htmlContent += '</tr>';
-      });
-
-      htmlContent += '</tbody></table></div>' +
-        '<div class="footer">School Timetable Management System</div>' +
-        '</div>';
+  layout = ['1','2','4'].includes(String(layout)) ? String(layout) : '2';
+  const isClass = type === 'CLASS', full = layout === '1', pocket = layout === '4';
+  const items = [...(isClass ? schoolClasses : teachers)];
+  if (!items.length) { alert('මුද්‍රණය කිරීමට කිසිදු දත්තයක් හමු නොවීය.'); return; }
+  const win = window.open('', '_blank');
+  if (!win) { alert('කරුණාකර Popup Blocker එක අක්‍රිය කර නැවත උත්සාහ කරන්න.'); return; }
+  const esc = advEscape;
+  const teacher = id => teachers.find(t => advKey(t.id) === advKey(id));
+  const number = t => String(t?.schoolNo ?? '').trim() || String(t?.id ?? '—');
+  const shortName = name => String(name || '').trim().split(/\s+/).filter(Boolean).slice(-2).join(' ');
+  const teacherLabel = id => { const t = teacher(id) || {id}; return `<b class="number">${esc(number(t))}</b>${pocket ? '' : ' ' + esc(full ? t.name || '' : shortName(t.name))}`; };
+  const lines = arr => arr.map(x => `<div class="entry">${x}</div>`).join('');
+  const details = (part, slot) => {
+    const groups = advSlotGroups(part);
+    const room = part.labId || part.roomId || (part === slot ? '' : slot.labId || slot.roomId);
+    const roomText = full && room ? `<div class="meta">${esc(room)}</div>` : '';
+    const ids = advSlotIds(part);
+    return `<div class="subject">${esc(part.subject || slot.subject || '—')}</div>` + (groups.length ? lines(groups.map(g => `<span class="meta">${esc(g.medium || '')}: ${advIds(g.teacherIds).map(teacherLabel).join(' / ') || '—'}${full && g.roomId ? ' · '+esc(g.roomId) : ''}</span>`)) : `<div class="meta">${ids.map(teacherLabel).join(' / ') || '—'}</div>`) + roomText;
+  };
+  const days = ['සඳුදා','අඟහරුවාදා','බදාදා','බ්‍රහස්පතින්දා','සිකුරාදා'];
+  const dayShort = ['සඳු','අඟ','බදා','බ්‍රහ','සිකු'];
+  const school = 'ගිංතොට මහා විද්‍යාලය';
+  const schedule = Array.from(masterSchedule || []);
+  const card = item => {
+    const id = advKey(item.id), name = advKey(item.name);
+    const classMatch = s => [id,name].includes(advKey(s.classId));
+    const teacherMatch = s => advHasTeacher(s,item.id) || (!!name && advHasTeacher(s,item.name));
+    const title = isClass ? esc(item.name || item.id) + ' — පන්ති කාලසටහන' : `<b class="number">${esc(number(item))}</b>${pocket ? '' : ' — '+esc(full ? item.name || '' : shortName(item.name))} — ගුරු කාලසටහන`;
+    const master = teacher(item.classTeacherId);
+    const extra = isClass ? (master ? 'පන්තිභාර ගුරු: '+teacherLabel(master.id) : '') : (full ? 'විෂය: '+esc(teacherSubjectList(item).join(' / '))+' · අංශය: '+esc(advIds(item.sections).join(', '))+' · සතිපතා වාර: '+calculateTeacherWeeklyWorkload(item.id) : '');
+    let rows = '';
+    days.forEach((day,d) => {
+      rows += `<tr><th class="day">${pocket ? dayShort[d] : day}</th>`;
+      for(let p=1;p<=8;p++) {
+        const slots = schedule.filter(s => normalizeDayNumber(s.day)===d && Number(s.period)===p && (isClass ? classMatch(s) : teacherMatch(s)));
+        const content = slots.flatMap(slot => {
+          const basket = Object.values(slot.basketItems || {});
+          const parts = basket.length ? basket : [slot];
+          if(isClass) return parts.map(part => details(part,slot));
+          return parts.filter(teacherMatch).map(part => `<div class="subject">${esc(part.subject || slot.subject || '—')}</div><div class="meta">${esc(advClass(slot.classId)?.name || slot.classId)}${full ? advSlotGroups(part).filter(g=>advIds(g.teacherIds).some(t=>advKey(t)===id)).map(g=>' · '+esc(g.medium)+(g.roomId?' · '+esc(g.roomId):'')).join('') : ''}${full && (part.labId || slot.labId) ? ' · '+esc(part.labId || slot.labId) : ''}</div>`);
+        });
+        rows += `<td>${content.length ? lines([...new Set(content)]) : '–'}</td>`;
+      }
+      rows += '</tr>';
     });
-
-    htmlContent += '</div>';
-  });
-
-  htmlContent += '</body></html>';
-
-  // ලේඛනය ලිවීම සහ ආරක්ෂිතව Print Dialog එක කැඳවීම (No inline <script> tag)
-  printWindow.document.open();
-  printWindow.document.write(htmlContent);
-  printWindow.document.close();
-
-  // Print Window එක Render වූ පසු Print Dialog එක විවෘත කිරීම
-  setTimeout(() => {
-    printWindow.focus();
-    printWindow.print();
-  }, 400);
+    return `<article class="card"><header><div class="school">${school}</div><div class="title">${title}</div>${extra ? `<div class="extra">${extra}</div>` : ''}</header><table><colgroup><col class="day-width">${'<col>'.repeat(8)}</colgroup><thead><tr><th>දිනය</th>${Array.from({length:8},(_,i)=>`<th>${i+1}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></article>`;
+  };
+  const per = Number(layout), pages = [];
+  for(let i=0;i<items.length;i+=per) pages.push(`<section class="page">${items.slice(i,i+per).map(card).join('')}</section>`);
+  const css = `@page{size:A4 ${full||pocket?'landscape':'portrait'};margin:4mm} *{box-sizing:border-box} html,body{margin:0;padding:0;color:#111827;font-family:'Noto Sans Sinhala',Arial,sans-serif} .page{width:${full||pocket?288:201}mm;height:${full||pocket?201:288}mm;display:grid;grid-template-columns:${pocket?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'};grid-template-rows:${full?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'};gap:3mm;position:relative;break-after:page;page-break-after:always} ${pocket?'.page::before,.page::after{content:"";position:absolute;pointer-events:none}.page::before{left:50%;top:0;bottom:0;border-left:1px dashed #64748b}.page::after{top:50%;left:0;right:0;border-top:1px dashed #64748b}':''} .page:last-child{break-after:auto;page-break-after:auto}.card{min-width:0;min-height:0;border:1px solid #334155;padding:${full?3:1.5}mm;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid} header{text-align:center;margin-bottom:2mm;flex:none}.school{font-weight:700;font-size:${full?13:pocket?8:10}pt}.title{font-weight:700;font-size:${full?16:pocket?10:12}pt}.extra{font-size:${full?10:pocket?7:9}pt}.number{font-weight:900;color:#111827;white-space:nowrap} table{border-collapse:collapse;table-layout:fixed;width:100%;flex:1;min-height:0;font-size:${full?11:pocket?8:9}pt} .day-width{width:${full?11:pocket?13:12}%} th,td{border:1px solid #475569;text-align:center;vertical-align:middle;padding:${full?1.2:pocket?.35:.65}mm;overflow-wrap:anywhere;line-height:1.22} thead th,.day{background:#edf2f7;font-weight:700} thead th{height:${full?9:6}mm} .subject{font-weight:700}.meta{font-size:.85em;line-height:1.2}.entry+.entry{border-top:1px dotted #94a3b8;margin-top:1px;padding-top:1px} @media screen{body{background:#e5e7eb}.page{margin:8px auto;background:white}} @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
+  win.document.open();
+  win.document.write(`<!doctype html><html lang="si"><head><meta charset="utf-8"><title>කාලසටහන් මුද්‍රණය</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;900&display=swap"><style>${css}</style></head><body>${pages.join('')}</body></html>`);
+  win.document.close();
+  // Fit unusually dense cells without clipping or discarding their contents.
+  const fitAndPrint = () => {
+    if(win.closed)return;
+    for(const c of win.document.querySelectorAll('.card')) {
+      const table=c.querySelector('table'); let size=parseFloat(win.getComputedStyle(table).fontSize);
+      for(let i=0;i<40 && (c.scrollHeight>c.clientHeight+1 || table.getBoundingClientRect().bottom>c.getBoundingClientRect().bottom-2);i++) {size*=.95;table.style.fontSize=size+'px';}
+    }
+    win.focus(); win.print();
+  };
+  if(win.document.fonts?.ready) win.document.fonts.ready.then(fitAndPrint,fitAndPrint); else setTimeout(fitAndPrint,400);
 }
 
 window.printCustomTimetables = printCustomTimetables;
