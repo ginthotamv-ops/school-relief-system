@@ -172,7 +172,10 @@
 #gradeMasterTab .grade-modern-print { flex:0 0 auto; gap:7px; padding-left:10px; }
 #gradeMasterTab .grade-modern-print select { min-width:135px; }
 #gradeMasterTab .grade-modern-print button { height:35px; font-size:11px; padding:0 10px; border-radius:10px; }
-#gradeMasterTab #gradeHighlightCountBadge:not(.hidden) { display:inline-flex; margin-left:auto; height:28px; padding:0 10px; font-size:10px; font-weight:700; color:#3730a3; background:#eef2ff; border:1px solid #c7d2fe; border-radius:999px; animation:none; box-shadow:none; white-space:nowrap; }
+#gradeMasterTab #gradeHighlightCountBadge:not(.hidden) { display:inline-flex; align-items:center; justify-content:center; align-self:center; margin:0 0 0 auto; box-sizing:border-box; height:28px; padding:0 12px; font-size:11px; font-weight:800; line-height:1.25; text-align:center; color:#fff; background:#1e3a8a; border:1px solid #1e40af; border-radius:999px; animation:gradeCountBlink 1.2s ease-in-out infinite alternate; box-shadow:none; white-space:nowrap; }
+#gradeMasterTab #gradeHighlightCountBadge:not(.hidden) i { color:#fff; flex-shrink:0; line-height:1; }
+@keyframes gradeCountBlink { from { background-color:#172554; border-color:#172554; } to { background-color:#1d4ed8; border-color:#1d4ed8; } }
+@media (prefers-reduced-motion: reduce) { #gradeMasterTab #gradeHighlightCountBadge:not(.hidden) { animation:none; } }
 @container (max-width: 950px) { #gradeMasterTab .grade-modern-filters { flex:1 1 100%; } #gradeMasterTab .grade-modern-print { margin-left:auto; border-left:0; padding-left:0; } }
 @container (max-width: 570px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @container (max-width: 300px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:1fr; } #gradeMasterTab .grade-modern-print { flex-wrap:wrap; } }
