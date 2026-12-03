@@ -14453,7 +14453,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
           const basket = Object.values(slot.basketItems || {});
           const parts = basket.length ? basket : [slot];
           if(isClass) return parts.map(part => details(part,slot));
-          return parts.filter(teacherMatch).map(part => `<div class="subject">${esc(part.subject || slot.subject || '—')}</div><div class="meta">${esc(advClass(slot.classId)?.name || slot.classId)}${full ? advSlotGroups(part).filter(g=>advIds(g.teacherIds).some(t=>advKey(t)===id)).map(g=>' · '+esc(g.medium)+(g.roomId?' · '+esc(g.roomId):'')).join('') : ''}${full && (part.labId || slot.labId) ? ' · '+esc(part.labId || slot.labId) : ''}</div>`);
+          return parts.filter(teacherMatch).map(part => `<div class="subject">${esc(part.subject || slot.subject || '—')}</div><div class="class-name">${esc(advClass(slot.classId)?.name || slot.classId)}</div><div class="meta">${full ? advSlotGroups(part).filter(g=>advIds(g.teacherIds).some(t=>advKey(t)===id)).map(g=>' · '+esc(g.medium)+(g.roomId?' · '+esc(g.roomId):'')).join('') : ''}${full && (part.labId || slot.labId) ? ' · '+esc(part.labId || slot.labId) : ''}</div>`);
         });
         rows += `<td>${content.length ? lines([...new Set(content)]) : '–'}</td>`;
       }
@@ -14463,18 +14463,55 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
   };
   const per = Number(layout), pages = [];
   for(let i=0;i<items.length;i+=per) pages.push(`<section class="page">${items.slice(i,i+per).map(card).join('')}</section>`);
-  const css = `@page{size:A4 ${full||pocket?'landscape':'portrait'};margin:4mm} *{box-sizing:border-box} html,body{margin:0;padding:0;color:#111827;font-family:'Noto Sans Sinhala',Arial,sans-serif} .page{width:${full||pocket?288:201}mm;height:${full||pocket?201:288}mm;display:grid;grid-template-columns:${pocket?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'};grid-template-rows:${full?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'};gap:3mm;position:relative;break-after:page;page-break-after:always} ${pocket?'.page::before,.page::after{content:"";position:absolute;pointer-events:none}.page::before{left:50%;top:0;bottom:0;border-left:1px dashed #64748b}.page::after{top:50%;left:0;right:0;border-top:1px dashed #64748b}':''} .page:last-child{break-after:auto;page-break-after:auto}.card{min-width:0;min-height:0;border:1px solid #334155;padding:${full?3:1.5}mm;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid} header{text-align:center;margin-bottom:2mm;flex:none}.school{font-weight:700;font-size:${full?13:pocket?8:10}pt}.title{font-weight:700;font-size:${full?16:pocket?10:12}pt}.extra{font-size:${full?10:pocket?7:9}pt}.number{font-weight:900;color:#111827;white-space:nowrap} table{border-collapse:collapse;table-layout:fixed;width:100%;flex:1;min-height:0;font-size:${full?11:pocket?8:9}pt} .day-width{width:${full?11:pocket?13:12}%} th,td{border:1px solid #475569;text-align:center;vertical-align:middle;padding:${full?1.2:pocket?.35:.65}mm;overflow-wrap:anywhere;line-height:1.22} thead th,.day{background:#edf2f7;font-weight:700} thead th{height:${full?9:6}mm} .subject{font-weight:700}.meta{font-size:.85em;line-height:1.2}.entry+.entry{border-top:1px dotted #94a3b8;margin-top:1px;padding-top:1px} @media screen{body{background:#e5e7eb}.page{margin:8px auto;background:white}} @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
+  const css = `@page{size:A4 ${full||pocket?'landscape':'portrait'};margin:4mm} *{box-sizing:border-box} html,body{margin:0;padding:0;color:#111827;font-family:'Noto Sans Sinhala',Arial,sans-serif} .page{width:${full||pocket?288:201}mm;height:${full||pocket?201:288}mm;display:grid;grid-template-columns:${pocket?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'};grid-template-rows:${full?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'};gap:3mm;position:relative;break-after:page;page-break-after:always} ${pocket?'.page::before,.page::after{content:"";position:absolute;pointer-events:none}.page::before{left:50%;top:0;bottom:0;border-left:1px dashed #64748b}.page::after{top:50%;left:0;right:0;border-top:1px dashed #64748b}':''} .page:last-child{break-after:auto;page-break-after:auto}.card{min-width:0;min-height:0;border:1px solid #334155;padding:${full?3:1.5}mm;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid} header{text-align:center;margin-bottom:2mm;flex:none}.school{font-weight:700;font-size:${full?13:pocket?8:10}pt}.title{font-weight:700;font-size:${full?16:pocket?10:12}pt}.extra{font-size:${full?10:pocket?7:9}pt}.number{font-weight:900;color:#111827;white-space:nowrap} table{border-collapse:collapse;table-layout:fixed;width:100%;flex:1;min-height:0;font-size:${full?11:pocket?8:9}pt} .day-width{width:${full?11:pocket?13:12}%} th,td{border:1px solid #475569;text-align:center;vertical-align:middle;padding:${full?1.2:pocket?.35:.65}mm;overflow-wrap:anywhere;line-height:1.22} thead th,.day{background:#edf2f7;font-weight:700} thead th{height:${full?9:6}mm} .subject{font-weight:700}.class-name{font-size:1.28em;font-weight:900;line-height:1.18;color:#111827}.class-name+.meta:empty{display:none}.meta{font-size:.85em;line-height:1.2}.entry+.entry{border-top:1px dotted #94a3b8;margin-top:1px;padding-top:1px} .pdf-tools{display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;background:#fff;font-size:13px;position:sticky;top:0;z-index:10;flex-wrap:wrap}.pdf-tools button{border:0;border-radius:8px;padding:10px 16px;background:#4338ca;color:white;font:inherit;font-weight:700;cursor:pointer}.pdf-tools button:disabled{opacity:.5;cursor:wait}.pdf-tools #downloadPdf{background:#047857} @media screen{body{background:#e5e7eb}.page{margin:8px auto;background:white}} @media print{.pdf-tools{display:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
   win.document.open();
-  win.document.write(`<!doctype html><html lang="si"><head><meta charset="utf-8"><title>කාලසටහන් මුද්‍රණය</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;900&display=swap"><style>${css}</style></head><body>${pages.join('')}</body></html>`);
+  win.document.write(`<!doctype html><html lang="si"><head><meta charset="utf-8"><title>කාලසටහන් මුද්‍රණය</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;900&display=swap"><style>${css}</style></head><body><div class="pdf-tools"><button id="downloadPdf" disabled>PDF බාගත කරන්න</button><button id="printNow" disabled>මුද්‍රණය</button><span id="pdfStatus" role="status">සකස් කරමින්...</span></div>${pages.join('')}</body></html>`);
   win.document.close();
   // Fit unusually dense cells without clipping or discarding their contents.
-  const fitAndPrint = () => {
+  const fitAndPrint = async () => {
     if(win.closed)return;
     for(const c of win.document.querySelectorAll('.card')) {
       const table=c.querySelector('table'); let size=parseFloat(win.getComputedStyle(table).fontSize);
       for(let i=0;i<40 && (c.scrollHeight>c.clientHeight+1 || table.getBoundingClientRect().bottom>c.getBoundingClientRect().bottom-2);i++) {size*=.95;table.style.fontSize=size+'px';}
     }
-    win.focus(); win.print();
+    const download = win.document.getElementById('downloadPdf');
+    const print = win.document.getElementById('printNow');
+    const status = win.document.getElementById('pdfStatus');
+    print.disabled = false;
+    print.onclick = () => { win.focus(); win.print(); };
+    let busy = false;
+    const loadScript = url => new Promise((resolve,reject) => {
+      const script = win.document.createElement('script'); script.src=url;
+      script.onload=resolve; script.onerror=()=>reject(new Error('PDF library load failed'));
+      win.document.head.appendChild(script);
+    });
+    const createPdf = async () => {
+      if (busy || win.closed) return;
+      busy=true; download.disabled=true; print.disabled=true;
+      try {
+        status.textContent='PDF සකස් කරමින්...';
+        if (!win.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+        if (!win.jspdf?.jsPDF) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js');
+        const orientation=full||pocket?'landscape':'portrait';
+        const pdf=new win.jspdf.jsPDF({orientation,unit:'mm',format:'a4',compress:true});
+        const sheets=[...win.document.querySelectorAll('.page')];
+        for(let i=0;i<sheets.length;i++) {
+          if(win.closed)return;
+          status.textContent=`PDF: ${i+1} / ${sheets.length}`;
+          const canvas=await win.html2canvas(sheets[i],{scale:3,backgroundColor:'#ffffff',logging:false});
+          if(i)pdf.addPage('a4',orientation);
+          pdf.addImage(canvas.toDataURL('image/png'),'PNG',4,4,full||pocket?288:201,full||pocket?201:288,undefined,'FAST');
+          canvas.width=0; canvas.height=0;
+        }
+        pdf.save(`Timetable_${type}_${layout}up.pdf`);
+        status.textContent='PDF සකස් කර ඇත.';
+      } catch(error) {
+        console.error(error); status.textContent='PDF සකස් කළ නොහැක. නැවත උත්සාහ කරන්න හෝ Print → Save as PDF භාවිත කරන්න.';
+      } finally {busy=false; download.disabled=false; print.disabled=false;}
+    };
+    download.onclick=createPdf;
+    download.disabled=false;
+    await createPdf();
   };
   if(win.document.fonts?.ready) win.document.fonts.ready.then(fitAndPrint,fitAndPrint); else setTimeout(fitAndPrint,400);
 }
