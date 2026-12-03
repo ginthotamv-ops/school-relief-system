@@ -14377,10 +14377,10 @@ window.saveCombinedSubjectConfiguration = saveCombinedSubjectConfiguration;
 // =========================================================================
 // 🖨️ A4 CUSTOMIZABLE PRINT ENGINE (1, 2, හෝ 4 per A4 Sheet) - SYNTAX SAFE
 // =========================================================================
-function printCustomTimetables(type = 'CLASS', layout = '2', selectedClassId = null) {
+function printCustomTimetables(type = 'CLASS', layout = '2', selectedClassId = null, filteredReport = null) {
   layout = ['1','2','4'].includes(String(layout)) ? String(layout) : '2';
   const isClass = type === 'CLASS', full = layout === '1', pocket = layout === '4';
-  const items = [...(isClass ? schoolClasses : teachers)].filter(item => !isClass || selectedClassId == null || advKey(item.id) === advKey(selectedClassId)).sort(isClass ? v7ClassSort : v7TeacherSort);
+  const items = [...(filteredReport ? filteredReport.rows : (isClass ? schoolClasses : teachers))].filter(item => !isClass || selectedClassId == null || advKey(item.id) === advKey(selectedClassId)).sort(isClass ? v7ClassSort : v7TeacherSort);
   if (!items.length) { alert('මුද්‍රණය කිරීමට කිසිදු දත්තයක් හමු නොවීය.'); return; }
   const win = window.open('', '_blank');
   if (!win) { alert('කරුණාකර Popup Blocker එක අක්‍රිය කර නැවත උත්සාහ කරන්න.'); return; }
@@ -14426,10 +14426,15 @@ function printCustomTimetables(type = 'CLASS', layout = '2', selectedClassId = n
     return `<article class="card"><header><div class="school">${school}</div><div class="title">${title}</div>${extra ? `<div class="extra">${extra}</div>` : ''}</header><table><colgroup><col class="day-width">${'<col>'.repeat(8)}</colgroup><thead><tr><th>දිනය</th>${Array.from({length:8},(_,i)=>`<th>${i+1}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></article>`;
   };
   const per = Number(layout), pages = [];
-  for(let i=0;i<items.length;i+=per) pages.push(`<section class="page">${items.slice(i,i+per).map(card).join('')}</section>`);
+  if (filteredReport) {
+    for(let i=0;i<items.length;i+=3) {
+      const rows=items.slice(i,i+3).map(r=>`<tr><th class="day">${esc(r.name)}</th>${r.days.map(entries=>`<td>${entries.map(e=>`<div class="report-entry"><b>P${e.period}</b> — ${esc(e.subject)}${e.teacher ? `<div class="meta">${esc(e.teacher)}</div>` : ''}</div>`).join('')}</td>`).join('')}</tr>`).join('');
+      pages.push(`<section class="page"><article class="card report-card"><header><div class="school">${school}</div><div class="title">පෙරහන් කළ කාලසටහන් වාර්තාව</div><div class="extra">${esc(filteredReport.label)}</div></header><table><colgroup><col style="width:10%">${'<col>'.repeat(5)}</colgroup><thead><tr><th>පන්තිය</th>${days.map(d=>`<th>${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></article></section>`);
+    }
+  } else for(let i=0;i<items.length;i+=per) pages.push(`<section class="page">${items.slice(i,i+per).map(card).join('')}</section>`);
   const css = `@page{size:A4 ${full||pocket?'landscape':'portrait'};margin:4mm} *{box-sizing:border-box} html,body{margin:0;padding:0;color:#111827;font-family:'Noto Sans Sinhala',Arial,sans-serif} .page{width:${full||pocket?288:201}mm;height:${full||pocket?201:288}mm;display:grid;grid-template-columns:${pocket?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'};grid-template-rows:${full?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'};gap:3mm;position:relative;break-after:page;page-break-after:always} ${pocket?'.page::before,.page::after{content:"";position:absolute;pointer-events:none}.page::before{left:50%;top:0;bottom:0;border-left:1px dashed #64748b}.page::after{top:50%;left:0;right:0;border-top:1px dashed #64748b}':''} .page:last-child{break-after:auto;page-break-after:auto}.card{min-width:0;min-height:0;border:1px solid #334155;padding:${full?3:1.5}mm;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid} header{text-align:center;margin-bottom:2mm;flex:none}.school{font-weight:700;font-size:${full?13:pocket?8:10}pt}.title{font-weight:700;font-size:${full?16:pocket?10:12}pt}.extra{font-size:${full?10:pocket?7:9}pt}.teacher-name{font-size:${pocket?8:full?14:10}pt;overflow-wrap:anywhere}.number{font-weight:900;color:#111827;white-space:nowrap} table{border-collapse:collapse;table-layout:fixed;width:100%;flex:1;min-height:0;font-size:${full?11:pocket?8:9}pt} .day-width{width:${full?11:pocket?13:12}%} th,td{border:1px solid #475569;text-align:center;vertical-align:middle;padding:${full?1.2:pocket?.35:.65}mm;overflow-wrap:anywhere;line-height:1.22} thead th,.day{background:#edf2f7;font-weight:700} thead th{height:${full?9:6}mm} .subject{font-weight:700}.class-name{font-size:1.28em;font-weight:900;line-height:1.18;color:#111827}.class-name+.meta:empty{display:none}.meta{font-size:.85em;line-height:1.2}.entry+.entry{border-top:1px dotted #94a3b8;margin-top:1px;padding-top:1px} .pdf-tools{display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;background:#fff;font-size:13px;position:sticky;top:0;z-index:10;flex-wrap:wrap}.pdf-tools button{border:0;border-radius:8px;padding:10px 16px;background:#4338ca;color:white;font:inherit;font-weight:700;cursor:pointer}.pdf-tools button:disabled{opacity:.5;cursor:wait}.pdf-tools #downloadPdf{background:#047857} @media screen{body{background:#e5e7eb}.page{margin:8px auto;background:white}} @media print{.pdf-tools{display:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
   win.document.open();
-  win.document.write(`<!doctype html><html lang="si"><head><meta charset="utf-8"><title>කාලසටහන් මුද්‍රණය</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;900&display=swap"><style>${css}</style></head><body><div class="pdf-tools"><button id="downloadPdf" disabled>PDF බාගත කරන්න</button><button id="printNow" disabled>මුද්‍රණය</button><span id="pdfStatus" role="status">සකස් කරමින්...</span></div>${pages.join('')}</body></html>`);
+  win.document.write(`<!doctype html><html lang="si"><head><meta charset="utf-8"><title>කාලසටහන් මුද්‍රණය</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;900&display=swap"><style>${css}${filteredReport ? ".report-card table{flex:0 1 auto;font-size:11pt}.report-card td{text-align:left;vertical-align:top}.report-entry{padding:1mm 0}.report-entry+.report-entry{border-top:1px dotted #94a3b8}.report-card .day{font-size:1.2em}" : ""}</style></head><body><div class="pdf-tools"><button id="downloadPdf" disabled>PDF බාගත කරන්න</button><button id="printNow" disabled>මුද්‍රණය</button><span id="pdfStatus" role="status">සකස් කරමින්...</span></div>${pages.join('')}</body></html>`);
   win.document.close();
   // Fit unusually dense cells without clipping or discarding their contents.
   const fitAndPrint = async () => {
@@ -14508,7 +14513,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2', selectedClassId = n
     download.onclick=() => {
       if (busy || !readyPdf || win.closed) return;
       try {
-        const filename = isClass && selectedClassId != null ? `Timetable_Class_${String(items[0].name || items[0].id).replace(/[^\p{L}\p{N}_-]/gu, '_')}.pdf` : `Timetable_${type}_${layout}up.pdf`;
+        const filename = filteredReport ? 'Timetable_Filtered_Report.pdf' : isClass && selectedClassId != null ? `Timetable_Class_${String(items[0].name || items[0].id).replace(/[^\p{L}\p{N}_-]/gu, '_')}.pdf` : `Timetable_${type}_${layout}up.pdf`;
         readyPdf.save(filename);
         status.textContent='PDF බාගත කිරීම ආරම්භ කළා.';
       } catch(error) {
@@ -14522,6 +14527,56 @@ function printCustomTimetables(type = 'CLASS', layout = '2', selectedClassId = n
 }
 
 window.printCustomTimetables = printCustomTimetables;
+
+// V28: read-only report of the selected grade filters; no schedule writes.
+function printFilteredGradeReport() {
+  const get = id => document.getElementById(id);
+  const grade = get('gradeSelectFilter')?.value || 'ALL';
+  const status = get('gradeReliefStatusFilter')?.value || 'ALL';
+  const mode = get('gradeHighlightTypeSelect')?.value || 'NONE';
+  const value = get('gradeHighlightValueSelect')?.value || '';
+  if (mode !== 'NONE' && !value) { alert('කරුණාකර Highlight කිරීමට විෂය හෝ ගුරුවරයා තෝරන්න.'); return; }
+  if (status === 'ALL' && mode === 'NONE') { alert('කරුණාකර පෙරහනක් හෝ Highlighter අගයක් තෝරන්න.'); return; }
+  const key = v => String(v ?? '').trim().toLowerCase().replace(/[\s_-]/g,'');
+  const rows=[];
+  const classes=[...schoolClasses].filter(c=>grade==='ALL'||cleanGradeNum(c.grade)===parseInt(grade,10)).sort(v7ClassSort);
+  for (const cls of classes) {
+    const slots=(masterSchedule||[]).filter(s=>s && [key(cls.id),key(cls.name)].filter(Boolean).includes(key(s.classId)));
+    const occupied=new Set(slots.filter(s=>s.subject && normalizeDayNumber(s.day)>=0 && normalizeDayNumber(s.day)<=4 && Number(s.period)>=1 && Number(s.period)<=8).map(s=>`${normalizeDayNumber(s.day)}:${Number(s.period)}`));
+    if(status==='INCOMPLETE' && occupied.size>=40) continue;
+    const days=Array.from({length:5},()=>[]);
+    for(let d=0;d<5;d++) for(let p=1;p<=8;p++) {
+      const here=slots.filter(s=>normalizeDayNumber(s.day)===d && Number(s.period)===p && s.subject);
+      if(!here.length) {
+        if(status==='INCOMPLETE' && mode==='NONE') days[d].push({period:p,subject:'හිස් කාලච්ඡේදය',teacher:''});
+        continue;
+      }
+      if(status==='INCOMPLETE' && mode==='NONE') continue;
+      for(const slot of here) {
+        const basket=Object.values(slot.basketItems||{}); const parts=basket.length?basket:[slot];
+        for(const part of parts) {
+          const subject=String(part.subject||slot.subject||'').trim();
+          const ids=advSlotIds(part); const relief=part.reliefTeacherId || (!basket.length?slot.reliefTeacherId:null);
+          const actual=relief && advIds(relief).length ? advIds(relief) : ids;
+          const missing=!advRegistered(actual);
+          if(status==='NO_TEACHER'&&!missing) continue;
+          if(mode==='SUBJECT'&&!subject.toLowerCase().includes(value.toLowerCase())) continue;
+          if(mode==='TEACHER'&&!actual.some(id=>advKey(id)===advKey(value))&&!ids.some(id=>advKey(id)===advKey(value))) continue;
+          const selected=mode==='TEACHER'?advIds([...actual,...ids]).filter(id=>advKey(id)===advKey(value)):actual;
+          const label=selected.map(timetableTeacherLabel).join(' / ');
+          const entry={period:p,subject,teacher:missing?(label?label+' · ගුරු නැත':'ගුරු නැත'):label};
+          if(!days[d].some(e=>e.period===p&&e.subject===entry.subject&&e.teacher===entry.teacher))days[d].push(entry);
+        }
+      }
+    }
+    if(days.some(x=>x.length)) rows.push({id:cls.id,name:cls.name||cls.id,grade:cls.grade,days});
+  }
+  if(!rows.length){alert('තෝරාගත් පෙරහන් සඳහා දත්ත හමු නොවීය.');return;}
+  const label=['gradeSelectFilter','gradeReliefStatusFilter','gradeHighlightTypeSelect','gradeHighlightValueSelect'].filter(id=>id!=='gradeHighlightValueSelect'||mode!=='NONE').map(id=>get(id)?.selectedOptions?.[0]?.textContent?.trim()).filter(Boolean).join(' | ');
+  printCustomTimetables('CLASS','1',null,{rows,label});
+}
+window.printFilteredGradeReport=printFilteredGradeReport;
+
 
 
 // =========================================================================
