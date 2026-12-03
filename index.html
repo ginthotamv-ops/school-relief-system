@@ -160,25 +160,6 @@
 @media(max-width:390px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:1fr; } }
 }
 
-
-/* Compact grade toolbar: count stays in header, independent of filter row. */
-@media screen {
-#gradeMasterTab .grade-modern-toolbar { padding:12px 16px; gap:10px; container-type:inline-size; }
-#gradeMasterTab .grade-modern-actions { padding-bottom:9px; gap:8px; }
-#gradeMasterTab .grade-modern-actions button { min-height:32px; padding:6px 11px; font-size:11px; border-radius:10px; }
-#gradeMasterTab .grade-modern-controls { gap:10px; align-items:end; }
-#gradeMasterTab .grade-modern-filters { flex:1 1 0; grid-template-columns:1.15fr 1.15fr 1fr 1.15fr; gap:8px; }
-#gradeMasterTab .grade-modern-toolbar label { font-size:10px; margin-bottom:4px; }
-#gradeMasterTab .grade-modern-toolbar select { height:35px; font-size:11px; padding:0 7px; border-radius:10px; text-overflow:ellipsis; }
-#gradeMasterTab .grade-modern-print { flex:0 0 auto; gap:7px; padding-left:10px; }
-#gradeMasterTab .grade-modern-print select { min-width:135px; }
-#gradeMasterTab .grade-modern-print button { height:35px; font-size:11px; padding:0 10px; border-radius:10px; }
-#gradeMasterTab #gradeHighlightCountBadge:not(.hidden) { display:inline-flex; margin-left:auto; height:28px; padding:0 10px; font-size:10px; font-weight:700; color:#3730a3; background:#eef2ff; border:1px solid #c7d2fe; border-radius:999px; animation:none; box-shadow:none; white-space:nowrap; }
-@container (max-width: 950px) { #gradeMasterTab .grade-modern-filters { flex:1 1 100%; } #gradeMasterTab .grade-modern-print { margin-left:auto; border-left:0; padding-left:0; } }
-@container (max-width: 570px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@container (max-width: 300px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:1fr; } #gradeMasterTab .grade-modern-print { flex-wrap:wrap; } }
-}
-
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col font-sans">
@@ -927,12 +908,6 @@
         </button>
       </div>
 
-        <!-- 5. Highlight Occurrence Count Badge -->
-        <div id="gradeHighlightCountBadge" 
-             class="hidden h-9 items-center justify-center text-xs font-black bg-blue-800 text-white border border-blue-600 px-3 rounded-xl shadow-xs animate-pulse">
-          හමු වූ වාර ගණන: 0
-        </div>
-
       <!-- දකුණු පස: සම්පූර්ණ Reset බොත්තම -->
       <div>
         <button type="button" 
@@ -997,7 +972,11 @@
           </select>
         </div>
 
-
+        <!-- 5. Highlight Occurrence Count Badge -->
+        <div id="gradeHighlightCountBadge" 
+             class="hidden h-9 items-center justify-center text-xs font-black bg-blue-800 text-white border border-blue-600 px-3 rounded-xl shadow-xs animate-pulse">
+          හමු වූ වාර ගණන: 0
+        </div>
 
       </div>
 
