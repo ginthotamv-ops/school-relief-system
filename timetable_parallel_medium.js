@@ -2852,47 +2852,11 @@ window.downloadReliefPDFForStaffGroup = downloadReliefPDFForStaffGroup;
     }
 
     function printClassTimetableSlip() {
-      const clsId = document.getElementById("activeClassSelect").value;
+      const clsId = document.getElementById("activeClassSelect")?.value;
       const clsObj = schoolClasses.find(c => c.id === clsId);
-      if (!clsObj) return;
-
-      const teacher = teachers.find(t => t.id === clsObj.classTeacherId);
-      document.getElementById("slipClassName").innerText = clsObj.name;
-      document.getElementById("slipClassSection").innerText = getSectionOfGrade(clsObj.grade);
-      document.getElementById("slipClassTeacher").innerText = teacher ? `${teacher.name} (${teacher.subject})` : "පත් කර නොමැත";
-
-      const tbody = document.getElementById("individualClassPrintGridBody");
-      tbody.innerHTML = "";
-
-      DAYS.forEach(day => {
-        let rowHtml = `<tr class="border-b border-slate-300"><td class="p-2 border border-slate-300 font-bold bg-slate-50 text-left">${DAY_LABELS[day]}</td>`;
-        for (let p = 1; p <= 8; p++) {
-          const slot = masterSchedule.find(s => s.classId === clsId && s.day === day && s.period === p);
-          if (slot) {
-            if (slot.isBasket) {
-              const subs = Object.values(slot.basketItems || {}).map(b => b.subject).join(', ');
-              rowHtml += `<td class="p-2 border border-slate-300 bg-purple-50/50"><div class="font-bold text-purple-900">${subs}</div><div class="text-[9px] text-slate-500">${timetableTeacherHtml(advTeacherNames(slot))}</div></td>`;
-            } else {
-              const t = teachers.find(x => x.id === slot.teacherId);
-              rowHtml += `<td class="p-2 border border-slate-300 bg-indigo-50/30"><div class="font-bold text-indigo-900">${slot.subject}</div><div class="text-[9px] text-slate-500">${timetableTeacherHtml(advTeacherNames(slot) || '-')}</div></td>`;
-            }
-          } else {
-            rowHtml += `<td class="p-2 border border-slate-300 text-slate-300">-</td>`;
-          }
-        }
-        rowHtml += `</tr>`;
-        tbody.innerHTML += rowHtml;
-      });
-
-      document.querySelectorAll(".print-target").forEach(el => el.classList.remove("print-target"));
-      const target = document.getElementById("printableClassArea");
-      target.classList.remove("hidden");
-      target.classList.add("print-target");
-      window.print();
-      setTimeout(() => {
-        target.classList.remove("print-target");
-        target.classList.add("hidden");
-      }, 500);
+      if (!clsObj) { alert('කරුණාකර පන්තියක් තෝරන්න.'); return; }
+      // Reuse the verified manual-download preview with only the selected class.
+      printCustomTimetables('CLASS', '1', clsObj.id);
     }
 
     function printTeacherSlipFromAdmin() {
@@ -14413,10 +14377,10 @@ window.saveCombinedSubjectConfiguration = saveCombinedSubjectConfiguration;
 // =========================================================================
 // 🖨️ A4 CUSTOMIZABLE PRINT ENGINE (1, 2, හෝ 4 per A4 Sheet) - SYNTAX SAFE
 // =========================================================================
-function printCustomTimetables(type = 'CLASS', layout = '2') {
+function printCustomTimetables(type = 'CLASS', layout = '2', selectedClassId = null) {
   layout = ['1','2','4'].includes(String(layout)) ? String(layout) : '2';
   const isClass = type === 'CLASS', full = layout === '1', pocket = layout === '4';
-  const items = [...(isClass ? schoolClasses : teachers)].sort(isClass ? v7ClassSort : v7TeacherSort);
+  const items = [...(isClass ? schoolClasses : teachers)].filter(item => !isClass || selectedClassId == null || advKey(item.id) === advKey(selectedClassId)).sort(isClass ? v7ClassSort : v7TeacherSort);
   if (!items.length) { alert('මුද්‍රණය කිරීමට කිසිදු දත්තයක් හමු නොවීය.'); return; }
   const win = window.open('', '_blank');
   if (!win) { alert('කරුණාකර Popup Blocker එක අක්‍රිය කර නැවත උත්සාහ කරන්න.'); return; }
@@ -14544,7 +14508,8 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
     download.onclick=() => {
       if (busy || !readyPdf || win.closed) return;
       try {
-        readyPdf.save(`Timetable_${type}_${layout}up.pdf`);
+        const filename = isClass && selectedClassId != null ? `Timetable_Class_${String(items[0].name || items[0].id).replace(/[^\p{L}\p{N}_-]/gu, '_')}.pdf` : `Timetable_${type}_${layout}up.pdf`;
+        readyPdf.save(filename);
         status.textContent='PDF බාගත කිරීම ආරම්භ කළා.';
       } catch(error) {
         console.error(error); status.textContent='PDF බාගත කිරීමේ දෝෂය: '+(error?.message || String(error));
