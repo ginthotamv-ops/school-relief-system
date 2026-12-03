@@ -14499,6 +14499,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
       }
       throw new Error('PDF library could not be loaded. Check internet/CDN access.');
     };
+    let readyPdf = null;
     const createPdf = async () => {
       if (busy || win.closed) return;
       busy=true; download.disabled=true; print.disabled=true;
@@ -14534,14 +14535,22 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
           canvas.width=0; canvas.height=0;
         }
         if(!pdf) throw new Error('No pages to export');
-        pdf.save(`Timetable_${type}_${layout}up.pdf`);
-        status.textContent='PDF සකස් කර ඇත.';
+        readyPdf = pdf;
+        status.textContent='PDF සකස් කර ඇත. බාගත කිරීමට බොත්තම ඔබන්න.';
       } catch(error) {
         console.error(error); status.textContent='PDF දෝෂය: '+(error?.message || String(error))+' — Print → Save as PDF භාවිත කළ හැක.';
-      } finally {busy=false; download.disabled=false; print.disabled=false;}
+      } finally {busy=false; download.disabled=!readyPdf; print.disabled=false;}
     };
-    download.onclick=createPdf;
-    download.disabled=false;
+    download.onclick=() => {
+      if (busy || !readyPdf || win.closed) return;
+      try {
+        readyPdf.save(`Timetable_${type}_${layout}up.pdf`);
+        status.textContent='PDF බාගත කිරීම ආරම්භ කළා.';
+      } catch(error) {
+        console.error(error); status.textContent='PDF බාගත කිරීමේ දෝෂය: '+(error?.message || String(error));
+      }
+    };
+    download.disabled=true;
     await createPdf();
   };
   if(win.document.fonts?.ready) win.document.fonts.ready.then(fitAndPrint,fitAndPrint); else setTimeout(fitAndPrint,400);
