@@ -14519,9 +14519,16 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
           const canvas=await worker.get('canvas');
           if(!canvas || !canvas.width || !canvas.height) throw new Error('Empty page canvas');
           if(!pdf) {
-            // Obtain the bundled jsPDF constructor without a separate CDN dependency.
-            const seed=await worker.toPdf().get('pdf');
-            pdf=new seed.constructor(options.jsPDF);
+            // jsPDF returns an API object; its constructor is not a jsPDF factory.
+            // Reuse the actual bundled instance and replace its generated pages
+            // with one blank page for the same exact-size image path as later sheets.
+            pdf=await worker.toPdf().get('pdf');
+            if (!pdf || ['addImage','addPage','deletePage','getNumberOfPages','save'].some(method => typeof pdf[method] !== 'function')) {
+              throw new Error('Bundled jsPDF API unavailable');
+            }
+            const generatedPages=pdf.getNumberOfPages();
+            pdf.addPage('a4',orientation);
+            for(let p=0;p<generatedPages;p++) pdf.deletePage(1);
           } else pdf.addPage('a4',orientation);
           pdf.addImage(canvas.toDataURL('image/jpeg',.95),'JPEG',4,4,width,height,undefined,'FAST');
           canvas.width=0; canvas.height=0;
