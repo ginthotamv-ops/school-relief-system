@@ -160,6 +160,41 @@
 @media(max-width:390px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:1fr; } }
 }
 
+/* Compact grade toolbar: count stays in header, independent of filter row. */
+@media screen {
+#gradeMasterTab .grade-modern-toolbar { padding:12px 16px; gap:10px; container-type:inline-size; }
+#gradeMasterTab .grade-modern-actions { padding-bottom:9px; gap:8px; }
+#gradeMasterTab .grade-modern-actions button { min-height:32px; padding:6px 11px; font-size:11px; border-radius:10px; }
+#gradeMasterTab .grade-modern-controls { gap:10px; align-items:end; }
+#gradeMasterTab .grade-modern-filters { flex:1 1 0; grid-template-columns:1.15fr 1.15fr 1fr 1.15fr; gap:8px; }
+#gradeMasterTab .grade-modern-toolbar label { font-size:10px; margin-bottom:4px; }
+#gradeMasterTab .grade-modern-toolbar select { height:35px; font-size:11px; padding:0 7px; border-radius:10px; text-overflow:ellipsis; }
+#gradeMasterTab .grade-modern-print { flex:0 0 auto; gap:7px; padding-left:10px; }
+#gradeMasterTab .grade-modern-print select { min-width:135px; }
+#gradeMasterTab .grade-modern-print button { height:35px; font-size:11px; padding:0 10px; border-radius:10px; }
+#gradeMasterTab #gradeHighlightCountBadge:not(.hidden) { display:inline-flex; margin-left:auto; height:28px; padding:0 10px; font-size:10px; font-weight:700; color:#3730a3; background:#eef2ff; border:1px solid #c7d2fe; border-radius:999px; animation:none; box-shadow:none; white-space:nowrap; }
+@container (max-width: 950px) { #gradeMasterTab .grade-modern-filters { flex:1 1 100%; } #gradeMasterTab .grade-modern-print { margin-left:auto; border-left:0; padding-left:0; } }
+@container (max-width: 570px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container (max-width: 300px) { #gradeMasterTab .grade-modern-filters { grid-template-columns:1fr; } #gradeMasterTab .grade-modern-print { flex-wrap:wrap; } }
+}
+
+
+
+/* Responsive school header only */
+@media screen {
+.school-topbar{background:linear-gradient(115deg,#312e81,#4338a1);color:#fff;padding:12px 24px;box-shadow:0 3px 12px #1e1b4b26;font-family:'Noto Sans Sinhala',sans-serif}
+.school-topbar-inner{max-width:1440px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.school-brand{display:flex;align-items:center;gap:13px;flex:1 1 560px;min-width:0}
+.school-brand-logo{width:48px;height:48px;flex:none;border:1px solid #e2e8f0;background:white;padding:3px;border-radius:50%;object-fit:contain;box-shadow:0 2px 8px #0002}
+.school-brand-text{min-width:0}.school-brand h1{font-size:clamp(14px,1.25vw,19px);font-weight:700;line-height:1.55;margin:0;color:white}
+.school-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px}
+.school-header-actions,.school-action-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.account-actions{border-left:1px solid #ffffff30;padding-left:12px;margin-left:4px}
+.school-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 12px;border-radius:9px;font-size:11px;font-weight:700;white-space:nowrap;border:1px solid transparent;transition:filter .15s;cursor:pointer}
+.school-action:hover{filter:brightness(1.08)}.school-action:focus-visible{outline:2px solid white;outline-offset:3px}
+.backup-action{background:#047857;color:white}.restore-action{background:#0e7490;color:white}.password-action{background:#fffbeb;color:#92400e;border-color:#fde68a}.logout-action{background:#fff1f2;color:#be123c;border-color:#fecdd3}
+@media(max-width:650px){.school-topbar{padding:10px 12px}.school-topbar-inner{gap:12px}.school-brand{flex-basis:100%}.school-brand-logo{width:42px;height:42px}.school-header-actions{width:100%;justify-content:space-between;gap:8px}.account-actions{padding-left:0;margin-left:0;border:0}.school-action{padding:0 9px}}
+}
+
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col font-sans">
@@ -243,52 +278,29 @@
 
   
   <!-- Header -->
-  <header class="bg-indigo-800 text-white py-4 px-6 shadow-md no-print">
-    <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-3">
-
-      <!-- 1. වම් පස: පාසල් Logo එක සහ නම -->
-  <div class="flex items-center gap-3">
-    <img src="logo.jpg" alt="School Logo" class="w-10 h-10 object-contain rounded-full bg-white p-0.5 border border-slate-200 shadow-xs">
-  </div>
-      
-      <div>
-        <h1 class="text-xl md:text-2xl font-black flex items-center gap-2">
-          <i class="fa-solid fa-school text-amber-400"></i> ගිංතොට මහා විද්‍යාලීය පාසල් කාලසටහන & සහන කළමනාකරණය
-        </h1>
-        <div class="flex items-center gap-2 mt-0.5">
-          <p class="text-xs text-indigo-200">Firebase Realtime Sync | Multi-Day Swap | A4 Slips 16</p>
-          <span id="cloudStatusBadge" class="bg-amber-400 text-slate-900 text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
-            Connecting...
-          </span>
-          <span id="v3SyncStatus" role="status" aria-live="polite" class="text-[10px] text-indigo-100 font-bold"></span>
+  <header class="school-topbar no-print">
+    <div class="school-topbar-inner">
+      <div class="school-brand">
+        <img src="logo.jpg" alt="පාසල් ලාංඡනය" class="school-brand-logo">
+        <div class="school-brand-text">
+          <h1>ගිංතොට මහා විද්‍යාලීය පාසල් කාලසටහන &amp; සහන කළමනාකරණය</h1>
+          <div class="school-status">
+            <span id="cloudStatusBadge" class="bg-amber-400 text-slate-900 text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">Connecting...</span>
+            <span id="v3SyncStatus" role="status" aria-live="polite" class="text-[10px] text-indigo-100 font-bold"></span>
+          </div>
         </div>
       </div>
-
-
-      
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="bg-indigo-900/80 px-3 py-1.5 rounded-lg border border-indigo-400/40 flex items-center gap-2">
- 
+      <div class="school-header-actions">
+        <div class="school-action-group">
+          <button type="button" onclick="exportDataBackup()" title="Backup බාගත කරන්න" class="school-action backup-action"><i class="fa-solid fa-download"></i> Backup</button>
+          <button type="button" onclick="triggerImportFileInput()" title="Backup එකක් ඇතුළත් කරන්න" class="school-action restore-action"><i class="fa-solid fa-upload"></i> Restore</button>
+          <input type="file" id="importBackupFileInput" accept=".json" onchange="handleImportBackup(event)" class="hidden">
         </div>
-        <button type="button" onclick="exportDataBackup()" title="Backup බාගත කරන්න" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-2.5 py-2 rounded-lg shadow transition flex items-center gap-1">
-          <i class="fa-solid fa-download"></i> Backup
-        </button>
-        <button type="button" onclick="triggerImportFileInput()" title="Backup එකක් ඇතුළත් කරන්න" class="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs px-2.5 py-2 rounded-lg shadow transition flex items-center gap-1">
-          <i class="fa-solid fa-upload"></i> Restore
-        </button>
-        <input type="file" id="importBackupFileInput" accept=".json" onchange="handleImportBackup(event)" class="hidden">
-
+        <div class="school-action-group account-actions">
+          <button type="button" onclick="openChangePasswordModal()" title="මුරපදය වෙනස් කරන්න" class="school-action password-action"><i class="fa-solid fa-key"></i> මුරපදය</button>
+          <button type="button" onclick="handleSystemLogout()" class="school-action logout-action"><i class="fa-solid fa-lock"></i> Logout</button>
+        </div>
       </div>
-
-         <div class="flex items-center gap-1.5 ml-auto">
-  <button type="button" onclick="openChangePasswordModal()" class="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold cursor-pointer" title="මුරපදය වෙනස් කරන්න">
-    <i class="fa-solid fa-key mr-1"></i> මුරපදය
-  </button>
-  <button type="button" onclick="handleSystemLogout()" class="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-bold cursor-pointer">
-    <i class="fa-solid fa-lock mr-1"></i> Logout
-  </button>
-</div>     
-      
     </div>
   </header>
 
@@ -908,6 +920,11 @@
         </button>
       </div>
 
+      <!-- 5. Highlight Occurrence Count Badge -->
+        <div id="gradeHighlightCountBadge" 
+             class="hidden h-9 items-center justify-center text-xs font-black bg-blue-800 text-white border border-blue-600 px-3 rounded-xl shadow-xs animate-pulse">
+          හමු වූ වාර ගණන: 0
+        </div>
       <!-- දකුණු පස: සම්පූර්ණ Reset බොත්තම -->
       <div>
         <button type="button" 
@@ -972,11 +989,7 @@
           </select>
         </div>
 
-        <!-- 5. Highlight Occurrence Count Badge -->
-        <div id="gradeHighlightCountBadge" 
-             class="hidden h-9 items-center justify-center text-xs font-black bg-blue-800 text-white border border-blue-600 px-3 rounded-xl shadow-xs animate-pulse">
-          හමු වූ වාර ගණන: 0
-        </div>
+        
 
       </div>
 
@@ -2645,7 +2658,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=print-pdf-v20"></script>
+  <script src="timetable_parallel_medium.js?v=header-v24"></script>
 
   
  

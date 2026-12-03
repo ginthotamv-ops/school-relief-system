@@ -14416,7 +14416,7 @@ window.saveCombinedSubjectConfiguration = saveCombinedSubjectConfiguration;
 function printCustomTimetables(type = 'CLASS', layout = '2') {
   layout = ['1','2','4'].includes(String(layout)) ? String(layout) : '2';
   const isClass = type === 'CLASS', full = layout === '1', pocket = layout === '4';
-  const items = [...(isClass ? schoolClasses : teachers)];
+  const items = [...(isClass ? schoolClasses : teachers)].sort(isClass ? v7ClassSort : v7TeacherSort);
   if (!items.length) { alert('මුද්‍රණය කිරීමට කිසිදු දත්තයක් හමු නොවීය.'); return; }
   const win = window.open('', '_blank');
   if (!win) { alert('කරුණාකර Popup Blocker එක අක්‍රිය කර නැවත උත්සාහ කරන්න.'); return; }
@@ -14441,14 +14441,14 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
     const id = advKey(item.id), name = advKey(item.name);
     const classMatch = s => [id,name].includes(advKey(s.classId));
     const teacherMatch = s => advHasTeacher(s,item.id) || (!!name && advHasTeacher(s,item.name));
-    const title = isClass ? esc(item.name || item.id) + ' — පන්ති කාලසටහන' : `<b class="number">${esc(number(item))}</b>${pocket ? '' : ' — '+esc(full ? item.name || '' : shortName(item.name))} — ගුරු කාලසටහන`;
+    const title = isClass ? esc(item.name || item.id) + ' — පන්ති කාලසටහන' : `<b class="number">${esc(number(item))}</b> — <span class="teacher-name">${esc(String(item.name || "").trim() || String(item.teacherName || "").trim() || 'නම ඇතුළත් කර නැත')}</span><br>ගුරු කාලසටහන`;
     const master = teacher(item.classTeacherId);
     const extra = isClass ? (master ? 'පන්තිභාර ගුරු: '+teacherLabel(master.id) : '') : (full ? 'විෂය: '+esc(teacherSubjectList(item).join(' / '))+' · අංශය: '+esc(advIds(item.sections).join(', '))+' · සතිපතා වාර: '+calculateTeacherWeeklyWorkload(item.id) : '');
     let rows = '';
     days.forEach((day,d) => {
       rows += `<tr><th class="day">${pocket ? dayShort[d] : day}</th>`;
       for(let p=1;p<=8;p++) {
-        const slots = schedule.filter(s => normalizeDayNumber(s.day)===d && Number(s.period)===p && (isClass ? classMatch(s) : teacherMatch(s)));
+        const slots = schedule.filter(s => normalizeDayNumber(s.day)===d && Number(s.period)===p && (isClass ? classMatch(s) : teacherMatch(s))).sort((a,b)=>v7ClassSort(advClass(a.classId)||{name:a.classId,id:a.classId},advClass(b.classId)||{name:b.classId,id:b.classId}));
         const content = slots.flatMap(slot => {
           const basket = Object.values(slot.basketItems || {});
           const parts = basket.length ? basket : [slot];
@@ -14463,7 +14463,7 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
   };
   const per = Number(layout), pages = [];
   for(let i=0;i<items.length;i+=per) pages.push(`<section class="page">${items.slice(i,i+per).map(card).join('')}</section>`);
-  const css = `@page{size:A4 ${full||pocket?'landscape':'portrait'};margin:4mm} *{box-sizing:border-box} html,body{margin:0;padding:0;color:#111827;font-family:'Noto Sans Sinhala',Arial,sans-serif} .page{width:${full||pocket?288:201}mm;height:${full||pocket?201:288}mm;display:grid;grid-template-columns:${pocket?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'};grid-template-rows:${full?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'};gap:3mm;position:relative;break-after:page;page-break-after:always} ${pocket?'.page::before,.page::after{content:"";position:absolute;pointer-events:none}.page::before{left:50%;top:0;bottom:0;border-left:1px dashed #64748b}.page::after{top:50%;left:0;right:0;border-top:1px dashed #64748b}':''} .page:last-child{break-after:auto;page-break-after:auto}.card{min-width:0;min-height:0;border:1px solid #334155;padding:${full?3:1.5}mm;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid} header{text-align:center;margin-bottom:2mm;flex:none}.school{font-weight:700;font-size:${full?13:pocket?8:10}pt}.title{font-weight:700;font-size:${full?16:pocket?10:12}pt}.extra{font-size:${full?10:pocket?7:9}pt}.number{font-weight:900;color:#111827;white-space:nowrap} table{border-collapse:collapse;table-layout:fixed;width:100%;flex:1;min-height:0;font-size:${full?11:pocket?8:9}pt} .day-width{width:${full?11:pocket?13:12}%} th,td{border:1px solid #475569;text-align:center;vertical-align:middle;padding:${full?1.2:pocket?.35:.65}mm;overflow-wrap:anywhere;line-height:1.22} thead th,.day{background:#edf2f7;font-weight:700} thead th{height:${full?9:6}mm} .subject{font-weight:700}.class-name{font-size:1.28em;font-weight:900;line-height:1.18;color:#111827}.class-name+.meta:empty{display:none}.meta{font-size:.85em;line-height:1.2}.entry+.entry{border-top:1px dotted #94a3b8;margin-top:1px;padding-top:1px} .pdf-tools{display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;background:#fff;font-size:13px;position:sticky;top:0;z-index:10;flex-wrap:wrap}.pdf-tools button{border:0;border-radius:8px;padding:10px 16px;background:#4338ca;color:white;font:inherit;font-weight:700;cursor:pointer}.pdf-tools button:disabled{opacity:.5;cursor:wait}.pdf-tools #downloadPdf{background:#047857} @media screen{body{background:#e5e7eb}.page{margin:8px auto;background:white}} @media print{.pdf-tools{display:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
+  const css = `@page{size:A4 ${full||pocket?'landscape':'portrait'};margin:4mm} *{box-sizing:border-box} html,body{margin:0;padding:0;color:#111827;font-family:'Noto Sans Sinhala',Arial,sans-serif} .page{width:${full||pocket?288:201}mm;height:${full||pocket?201:288}mm;display:grid;grid-template-columns:${pocket?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'};grid-template-rows:${full?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))'};gap:3mm;position:relative;break-after:page;page-break-after:always} ${pocket?'.page::before,.page::after{content:"";position:absolute;pointer-events:none}.page::before{left:50%;top:0;bottom:0;border-left:1px dashed #64748b}.page::after{top:50%;left:0;right:0;border-top:1px dashed #64748b}':''} .page:last-child{break-after:auto;page-break-after:auto}.card{min-width:0;min-height:0;border:1px solid #334155;padding:${full?3:1.5}mm;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid} header{text-align:center;margin-bottom:2mm;flex:none}.school{font-weight:700;font-size:${full?13:pocket?8:10}pt}.title{font-weight:700;font-size:${full?16:pocket?10:12}pt}.extra{font-size:${full?10:pocket?7:9}pt}.teacher-name{font-size:${pocket?8:full?14:10}pt;overflow-wrap:anywhere}.number{font-weight:900;color:#111827;white-space:nowrap} table{border-collapse:collapse;table-layout:fixed;width:100%;flex:1;min-height:0;font-size:${full?11:pocket?8:9}pt} .day-width{width:${full?11:pocket?13:12}%} th,td{border:1px solid #475569;text-align:center;vertical-align:middle;padding:${full?1.2:pocket?.35:.65}mm;overflow-wrap:anywhere;line-height:1.22} thead th,.day{background:#edf2f7;font-weight:700} thead th{height:${full?9:6}mm} .subject{font-weight:700}.class-name{font-size:1.28em;font-weight:900;line-height:1.18;color:#111827}.class-name+.meta:empty{display:none}.meta{font-size:.85em;line-height:1.2}.entry+.entry{border-top:1px dotted #94a3b8;margin-top:1px;padding-top:1px} .pdf-tools{display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;background:#fff;font-size:13px;position:sticky;top:0;z-index:10;flex-wrap:wrap}.pdf-tools button{border:0;border-radius:8px;padding:10px 16px;background:#4338ca;color:white;font:inherit;font-weight:700;cursor:pointer}.pdf-tools button:disabled{opacity:.5;cursor:wait}.pdf-tools #downloadPdf{background:#047857} @media screen{body{background:#e5e7eb}.page{margin:8px auto;background:white}} @media print{.pdf-tools{display:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
   win.document.open();
   win.document.write(`<!doctype html><html lang="si"><head><meta charset="utf-8"><title>කාලසටහන් මුද්‍රණය</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;900&display=swap"><style>${css}</style></head><body><div class="pdf-tools"><button id="downloadPdf" disabled>PDF බාගත කරන්න</button><button id="printNow" disabled>මුද්‍රණය</button><span id="pdfStatus" role="status">සකස් කරමින්...</span></div>${pages.join('')}</body></html>`);
   win.document.close();
@@ -14480,33 +14480,57 @@ function printCustomTimetables(type = 'CLASS', layout = '2') {
     print.disabled = false;
     print.onclick = () => { win.focus(); win.print(); };
     let busy = false;
+    // Load the same bundled PDF engine used by the main application, in the preview window.
     const loadScript = url => new Promise((resolve,reject) => {
-      const script = win.document.createElement('script'); script.src=url;
-      script.onload=resolve; script.onerror=()=>reject(new Error('PDF library load failed'));
+      const script = win.document.createElement('script');
+      const timeout = setTimeout(() => { script.remove(); reject(new Error('PDF library timeout')); }, 12000);
+      script.src=url;
+      script.onload=()=>{clearTimeout(timeout);resolve();};
+      script.onerror=()=>{clearTimeout(timeout);script.remove();reject(new Error('PDF library unavailable'));};
       win.document.head.appendChild(script);
     });
+    const ensurePdf = async () => {
+      if (typeof win.html2pdf === 'function') return;
+      for (const url of [
+        'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
+        'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js'
+      ]) {
+        try { await loadScript(url); if(typeof win.html2pdf === 'function') return; } catch(e) { console.warn(e); }
+      }
+      throw new Error('PDF library could not be loaded. Check internet/CDN access.');
+    };
     const createPdf = async () => {
       if (busy || win.closed) return;
       busy=true; download.disabled=true; print.disabled=true;
       try {
         status.textContent='PDF සකස් කරමින්...';
-        if (!win.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
-        if (!win.jspdf?.jsPDF) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js');
+        await ensurePdf();
+        if(win.document.fonts?.ready) await win.document.fonts.ready;
         const orientation=full||pocket?'landscape':'portrait';
-        const pdf=new win.jspdf.jsPDF({orientation,unit:'mm',format:'a4',compress:true});
         const sheets=[...win.document.querySelectorAll('.page')];
+        const width=full||pocket?288:201, height=full||pocket?201:288;
+        const options={margin:4, image:{type:'jpeg',quality:.95}, html2canvas:{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:true}, jsPDF:{orientation,unit:'mm',format:'a4',compress:true},pagebreak:{mode:[]}};
+        // Capture one sheet at a time to avoid browser canvas size limits.
+        let pdf;
         for(let i=0;i<sheets.length;i++) {
           if(win.closed)return;
           status.textContent=`PDF: ${i+1} / ${sheets.length}`;
-          const canvas=await win.html2canvas(sheets[i],{scale:3,backgroundColor:'#ffffff',logging:false});
-          if(i)pdf.addPage('a4',orientation);
-          pdf.addImage(canvas.toDataURL('image/png'),'PNG',4,4,full||pocket?288:201,full||pocket?201:288,undefined,'FAST');
+          const worker=win.html2pdf().set(options).from(sheets[i]).toCanvas();
+          const canvas=await worker.get('canvas');
+          if(!canvas || !canvas.width || !canvas.height) throw new Error('Empty page canvas');
+          if(!pdf) {
+            // Obtain the bundled jsPDF constructor without a separate CDN dependency.
+            const seed=await worker.toPdf().get('pdf');
+            pdf=new seed.constructor(options.jsPDF);
+          } else pdf.addPage('a4',orientation);
+          pdf.addImage(canvas.toDataURL('image/jpeg',.95),'JPEG',4,4,width,height,undefined,'FAST');
           canvas.width=0; canvas.height=0;
         }
+        if(!pdf) throw new Error('No pages to export');
         pdf.save(`Timetable_${type}_${layout}up.pdf`);
         status.textContent='PDF සකස් කර ඇත.';
       } catch(error) {
-        console.error(error); status.textContent='PDF සකස් කළ නොහැක. නැවත උත්සාහ කරන්න හෝ Print → Save as PDF භාවිත කරන්න.';
+        console.error(error); status.textContent='PDF දෝෂය: '+(error?.message || String(error))+' — Print → Save as PDF භාවිත කළ හැක.';
       } finally {busy=false; download.disabled=false; print.disabled=false;}
     };
     download.onclick=createPdf;
