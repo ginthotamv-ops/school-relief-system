@@ -1418,7 +1418,7 @@ function switchTab(tabId) {
 // =========================================================================
 function hideAllTabPanels(excludeElements = []) {
   const panelIds = [
-    'reliefTab', 
+    'reliefTab',
     'classTimetableTab', 
     'gradeMasterTab', 
     'teacherScheduleTab', 
@@ -1450,7 +1450,7 @@ window.hideAllTabPanels = hideAllTabPanels;
 // සහායක ශ්‍රිතය: සියලුම Panels එකවර සැඟවීම
 function hideAllTabPanels(excludeElements = []) {
   const panelIds = [
-    'reliefTab', 
+    'reliefTab',
     'classTimetableTab', 
     'gradeMasterTab', 
     'teacherScheduleTab', 
@@ -16106,10 +16106,26 @@ function extractTeacherSchoolNumber(teacher) {
  * 3. Dropdown ලැයිස්තු පිරවීම (ආරෝහණ අනුපිළිවෙළට සහ Filter කර)
  */
     
+function switchLeaveModalTab(tab) {
+  if (!['leave','restrictions'].includes(tab)) return;
+  const activeClasses=['bg-white','text-indigo-700','shadow-sm'];
+  for (const [key,suffix] of [['leave','Leave'],['restrictions','Restrictions']]) {
+    const active=tab===key;
+    const button=document.getElementById('leaveModalTab'+suffix);
+    const panel=document.getElementById('leaveModalPanel'+suffix);
+    if(!button||!panel) continue;
+    button.setAttribute('aria-selected',String(active));
+    activeClasses.forEach(c=>button.classList.toggle(c,active));
+    button.classList.toggle('text-slate-600',!active);
+    panel.classList.toggle('hidden',!active);
+  }
+  if(tab==='restrictions') renderFixedReliefPeriods();
+  else renderLongTermEntriesList();
+}
 function openLongTermLeaveModal() {
+  switchLeaveModalTab('leave');
   populateTeacherSelects();
   renderLongTermEntriesList();
-  renderFixedReliefPeriods();
   document.getElementById("longTermLeaveModal")?.classList.remove("hidden");
 }
 
@@ -17579,6 +17595,7 @@ function renderFixedReliefPeriods(){
     const label=document.createElement('span');label.textContent=timetableTeacherLabel(t.id)+' — '+p.map(x=>'P'+x).join(', ')+(t.fixedReliefReason?' — '+t.fixedReliefReason:'');
     const edit=document.createElement('button');edit.type='button';edit.className='text-indigo-700 font-bold';edit.textContent='වෙනස් කරන්න';edit.onclick=()=>{sel.value=t.id;loadFixedReliefPeriods();};row.append(label,edit);list.append(row);
   }
+  if (!list.children.length) list.textContent='දැනට ස්ථිර සහන සීමා ඇතුළත් කර නොමැත.';
   loadFixedReliefPeriods();
 }
 function loadFixedReliefPeriods(){

@@ -609,8 +609,8 @@
           <i class="fa-solid fa-calendar-xmark text-base"></i>
         </div>
         <div>
-          <h3 class="text-sm sm:text-base font-bold text-slate-900">දීර්ඝකාලීන නිවාඩු සහ Relief සීමා</h3>
-          <p class="text-[11px] text-slate-500">ප්‍රසූත නිවාඩු, අනියුක්ත හෝ දිගුකාලීන අසනීප නිවාඩු.</p>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">නිවාඩු හා සහන සීමා කළමනාකරණය</h3>
+          <p class="text-[11px] text-slate-500">දීර්ඝකාලීන නිවාඩු සහ ස්ථිර සහන සීමා වෙන වෙනම කළමනාකරණය කරන්න.</p>
         </div>
       </div>
       <button type="button" onclick="closeLongTermLeaveModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
@@ -618,7 +618,12 @@
       </button>
     </div>
 
+    <div role="tablist" aria-label="නිවාඩු හා සහන සීමා" class="grid grid-cols-2 gap-1 p-1 mt-3 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
+      <button type="button" id="leaveModalTabLeave" role="tab" aria-controls="leaveModalPanelLeave" aria-selected="true" onclick="switchLeaveModalTab('leave')" class="rounded-lg px-2 py-2 text-xs font-bold bg-white text-indigo-700 shadow-sm"><i class="fa-solid fa-calendar-days mr-1"></i> දීර්ඝකාලීන නිවාඩු</button>
+      <button type="button" id="leaveModalTabRestrictions" role="tab" aria-controls="leaveModalPanelRestrictions" aria-selected="false" onclick="switchLeaveModalTab('restrictions')" class="rounded-lg px-2 py-2 text-xs font-bold text-slate-600"><i class="fa-solid fa-shield-halved mr-1"></i> ස්ථිර සහන සීමා</button>
+    </div>
     <div class="overflow-y-auto py-3 space-y-3 flex-1 pr-1">
+      <div id="leaveModalPanelLeave" role="tabpanel" aria-labelledby="leaveModalTabLeave" class="space-y-3">
       <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
         <div>
           <label class="text-[11px] font-extrabold text-slate-600 block mb-1">ගුරුවරයා තෝරන්න:</label>
@@ -652,7 +657,10 @@
           <!-- Dynamic entries -->
         </div>
       </div>
-      <section class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2">
+
+      </div>
+      <div id="leaveModalPanelRestrictions" role="tabpanel" aria-labelledby="leaveModalTabRestrictions" class="hidden">
+<section class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
         <h4 class="text-xs font-bold text-indigo-900">ස්ථිර සහන සීමා (Relief Only)</h4>
         <p class="text-[11px] text-slate-600">සෑම පාසල් දිනයකම තෝරාගත් කාලච්ඡේදවල සහන නොපවරයි. නිවාඩුවක් නොවේ.</p>
         <label for="fixedReliefTeacher" class="text-xs font-bold">ගුරුවරයා</label>
@@ -660,8 +668,9 @@
         <div class="flex flex-wrap gap-2" id="fixedReliefPeriods"><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="1">P1</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="2">P2</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="3">P3</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="4">P4</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="5">P5</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="6">P6</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="7">P7</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="8">P8</label></div>
         <input id="fixedReliefReason" maxlength="160" placeholder="හේතුව (උදා: දහවල් දානය)" class="w-full text-xs bg-white border rounded-lg p-2">
         <button type="button" onclick="saveFixedReliefPeriods()" class="bg-indigo-700 text-white rounded-lg px-3 py-2 text-xs font-bold">සීමා සුරකින්න</button>
-        <div id="fixedReliefList" class="space-y-1"></div>
+        <h4 class="text-sm font-bold text-slate-700 pt-3 border-t">ලියාපදිංචි කර ඇති ස්ථිර සහන සීමා</h4><div id="fixedReliefList" class="space-y-2"></div><p class="text-xs text-slate-500">සීමාව ඉවත් කිරීමට ගුරුවරයා තෝරා සියලු කාලච්ඡේද ඉවත් කර සුරකින්න.</p>
       </section>
+      </div>
     </div>
 
     <div class="flex items-center justify-end pt-3 border-t border-slate-100">
