@@ -1030,6 +1030,8 @@ function syncTeachersToRelief() {
     teachingMediums: advMediums(t),
     isActive: t.isActive !== false,
     isExempt: Boolean(t.isExempt),
+    fixedReliefPeriods: fixedReliefPeriods(t),
+    fixedReliefReason: t.fixedReliefReason || "",
     leaveStatus: t.leaveStatus || "present",
     phone: t.phone || ""
   }));
@@ -1959,7 +1961,7 @@ function populateManualReliefDropdown() {
     : (window.activeDay ?? 0);
 
   const presentTeachers = teacherList.filter(t => {
-    if (!t || !t.id || t.isActive === false || !advCanTeachMedium(t.id,item.medium)) return false;
+    if (!t || !t.id || t.isActive === false || !advCanTeachMedium(t.id,item.medium) || isFixedReliefBlocked(t.id,item.period)) return false;
     if (typeof isTeacherAbsentDuringPeriod === 'function' && isTeacherAbsentDuringPeriod(t, item.period)) return false;
     if (typeof getPeriodAbsenceInfo === 'function') {
       const absence = getPeriodAbsenceInfo(t.id, item.period);
@@ -2087,6 +2089,7 @@ function saveManualReliefSelection() {
   const teacher = teacherList.find(t => String(t.id).trim().toLowerCase() === String(selectedId).trim().toLowerCase());
 
   if (teacher && item) {
+    if(isFixedReliefBlocked(teacher.id,item.period)){alert("මෙම කාලච්ඡේදයට ස්ථිර සහන සීමාවක් ඇත.");return;}
     if(!advCanTeachMedium(teacher.id,item.medium)){alert('Teacher is not qualified for this medium.');return;}
     if (teacher.isActive === false) {alert("අක්‍රිය ගුරුවරයෙකු පවරන්න බැහැ.");return;}
     if (getPeriodAbsenceInfo(teacher.id,item.period).isAbsent || (masterSchedule || []).some(s=>normalizeDayNumber(s.day)===normalizeDayNumber(window.activeDay ?? activeDay) && Number(s.period)===Number(item.period) && advHasTeacher(s,teacher.id)) || generatedReliefResults.some((r,i)=>i!==currentManualReliefIndex && Number(r.period)===Number(item.period) && advKey(r.assignedId)===advKey(teacher.id))) {alert('මෙම ගුරුවරයා එම කාලච්ඡේදයේ නිදහස් නැත.');return;}
@@ -13424,6 +13427,8 @@ function v3BuildPayload() {
       teachingMediums: advMediums(t),
       leaveStatus: t.leaveStatus || "present",
       isExempt: !!t.isExempt,
+      fixedReliefPeriods: fixedReliefPeriods(t),
+      fixedReliefReason: t.fixedReliefReason || "",
       allowOver35: !!t.allowOver35,
       isActive: t.isActive !== false
     })),
@@ -14937,6 +14942,7 @@ function findBestReliefTeacher(day, period, targetClassId, targetSubject, curren
     const tid = String(teacher.id).trim().toLowerCase();
 
     // 🛑 HARD CONSTRAINTS
+    if (isFixedReliefBlocked(tid, period)) return;
     if (teacher.isExempt === true) return; // විශේෂ රාජකාරි නිසා නිදහස් කළ අය (Principal, VP)
     if (teacher.leaveStatus && teacher.leaveStatus !== "present") return;
     if (fullDayBlocked.has(tid)) return;
@@ -15260,6 +15266,7 @@ const targetDayNum = normalizeDayNumber(window.activeDay ?? (typeof activeDay !=
     let candidates = Object.keys(loadMap).filter(key => {
       const c = loadMap[key];
       if ((c.sections||[]).includes('NO_GROUP') || adminOnlyTeacher(c) || !advCanTeachMedium(c.rawId,unit.medium)) return false;
+      if (isFixedReliefBlocked(key, unit.period)) return false;
       if (key === String(unit.absentTeacherId).trim().toLowerCase()) return false;
       const absence = getPeriodAbsenceInfo(key, unit.period);
       if (absence.isAbsent) return false;
@@ -15548,6 +15555,7 @@ function openManualReliefOverrideModal(type, index) {
     return;
   }
 
+  if(isFixedReliefBlocked(tObj.id,item.period)){alert("මෙම කාලච්ඡේදයට ස්ථිර සහන සීමාවක් ඇත.");return;}
   item.reliefTeacherId = tObj.id;
   item.reliefTeacherName = `${tObj.name} (Manual Force)`;
   item.isManualOverride = true;
@@ -16101,6 +16109,7 @@ function extractTeacherSchoolNumber(teacher) {
 function openLongTermLeaveModal() {
   populateTeacherSelects();
   renderLongTermEntriesList();
+  renderFixedReliefPeriods();
   document.getElementById("longTermLeaveModal")?.classList.remove("hidden");
 }
 
@@ -17547,4 +17556,46 @@ async function downloadFilteredCurriculumPDF(button){
   }
   pdf.save('Filtered_Curriculum_Report.pdf');
  }catch(e){console.error(e);alert('PDF සෑදීම අසාර්ථකයි: '+e.message);}finally{if(stage)stage.remove();if(button)button.disabled=false;}
+}
+
+// Fixed relief-only exclusions: independent of attendance and regular timetable.
+function fixedReliefPeriods(t) {
+  return [...new Set(advIds(t?.fixedReliefPeriods).map(Number).filter(p=>Number.isInteger(p)&&p>=1&&p<=8))].sort((a,b)=>a-b);
+}
+function isFixedReliefBlocked(id, period) {
+  const t=(teachers||[]).find(t=>advKey(t.id)===advKey(id));
+  return fixedReliefPeriods(t).includes(Number(period));
+}
+function renderFixedReliefPeriods(){
+  const sel=document.getElementById('fixedReliefTeacher'), list=document.getElementById('fixedReliefList');
+  if(!sel||!list)return;
+  const old=sel.value;
+  sel.replaceChildren(new Option('-- ගුරුවරයා තෝරන්න --',''),...(teachers||[]).filter(t=>t.isActive!==false).slice().sort(v7TeacherSort).map(t=>new Option(timetableTeacherLabel(t.id),t.id)));
+  sel.value=old;
+  list.replaceChildren();
+  for(const t of (teachers||[]).slice().sort(v7TeacherSort)){
+    const p=fixedReliefPeriods(t);if(!p.length)continue;
+    const row=document.createElement('div');row.className='flex items-center justify-between gap-2 bg-white border rounded-lg p-2 text-xs';
+    const label=document.createElement('span');label.textContent=timetableTeacherLabel(t.id)+' — '+p.map(x=>'P'+x).join(', ')+(t.fixedReliefReason?' — '+t.fixedReliefReason:'');
+    const edit=document.createElement('button');edit.type='button';edit.className='text-indigo-700 font-bold';edit.textContent='වෙනස් කරන්න';edit.onclick=()=>{sel.value=t.id;loadFixedReliefPeriods();};row.append(label,edit);list.append(row);
+  }
+  loadFixedReliefPeriods();
+}
+function loadFixedReliefPeriods(){
+  const t=(teachers||[]).find(t=>advKey(t.id)===advKey(document.getElementById('fixedReliefTeacher')?.value));
+  document.querySelectorAll('#fixedReliefPeriods input').forEach(c=>c.checked=fixedReliefPeriods(t).includes(Number(c.value)));
+  document.getElementById('fixedReliefReason').value=t?.fixedReliefReason||'';
+}
+async function saveFixedReliefPeriods(){
+  const t=(teachers||[]).find(t=>advKey(t.id)===advKey(document.getElementById('fixedReliefTeacher').value));
+  if(!t){alert('ගුරුවරයෙකු තෝරන්න.');return;}
+  const p=[...document.querySelectorAll('#fixedReliefPeriods input:checked')].map(c=>Number(c.value));
+  const conflicts=(window.generatedReliefResults||[]).filter(r=>advKey(r.assignedId)===advKey(t.id)&&p.includes(Number(r.period)));
+  if(conflicts.length&&!confirm('දැනට පවරා ඇති සහන '+conflicts.length+' ක් මෙම සීමාවට අයත් වේ. ඒවා ඉවත් කර සීමාව සුරකින්නද?'))return;
+  t.fixedReliefPeriods=p;t.fixedReliefReason=p.length?document.getElementById('fixedReliefReason').value.trim():'';
+  for(const m of window.schoolTeachers||[])if(advKey(m.id)===advKey(t.id)){m.fixedReliefPeriods=p;m.fixedReliefReason=t.fixedReliefReason;}
+  try{await saveAllToStorage(true);
+    if(conflicts.length){for(const r of conflicts){Object.assign(r,{assignedId:null,assignedName:'කිසිවෙකු නැත',assignedSubject:'-',assignedSections:'-',status:'ස්ථිර සහන සීමාව',badge:'bg-red-100 text-red-800',isManual:false});}window.dailyReliefAssignments=window.generatedReliefResults.filter(r=>r.assignedId);window.unassignedReliefSessions=window.generatedReliefResults.filter(r=>!r.assignedId).map(r=>({...r,reason:r.status}));saveReliefStateToStorage();renderReliefTable();}
+    renderFixedReliefPeriods();alert('ස්ථිර සහන සීමා සුරකින ලදී.');
+  }catch(e){alert('Cloud save තහවුරු නොවීය. දේශීය වෙනස්කම් තිබිය හැක. '+e.message);}
 }

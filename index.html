@@ -391,7 +391,7 @@
         <!-- B. දීර්ඝකාලීන නිවාඩු Modal -->
         <button type="button" onclick="openLongTermLeaveModal()" class="px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer">
           <i class="fa-solid fa-calendar-days"></i>
-          <span>දීර්ඝකාලීන නිවාඩු</span>
+          <span>දීර්ඝකාලීන නිවාඩු / Relief සීමා</span>
         </button>
 
         <!-- C. ස්මාර්ට් සහන ජනනය (Run Engine) -->
@@ -609,7 +609,7 @@
           <i class="fa-solid fa-calendar-xmark text-base"></i>
         </div>
         <div>
-          <h3 class="text-sm sm:text-base font-bold text-slate-900">දීර්ඝකාලීන නිවාඩු ලේඛනය</h3>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">දීර්ඝකාලීන නිවාඩු සහ Relief සීමා</h3>
           <p class="text-[11px] text-slate-500">ප්‍රසූත නිවාඩු, අනියුක්ත හෝ දිගුකාලීන අසනීප නිවාඩු.</p>
         </div>
       </div>
@@ -652,6 +652,16 @@
           <!-- Dynamic entries -->
         </div>
       </div>
+      <section class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2">
+        <h4 class="text-xs font-bold text-indigo-900">ස්ථිර සහන සීමා (Relief Only)</h4>
+        <p class="text-[11px] text-slate-600">සෑම පාසල් දිනයකම තෝරාගත් කාලච්ඡේදවල සහන නොපවරයි. නිවාඩුවක් නොවේ.</p>
+        <label for="fixedReliefTeacher" class="text-xs font-bold">ගුරුවරයා</label>
+        <select id="fixedReliefTeacher" onchange="loadFixedReliefPeriods()" class="w-full text-xs bg-white border rounded-lg p-2"></select>
+        <div class="flex flex-wrap gap-2" id="fixedReliefPeriods"><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="1">P1</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="2">P2</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="3">P3</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="4">P4</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="5">P5</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="6">P6</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="7">P7</label><label class="flex items-center gap-1 bg-white border rounded-lg p-2 text-xs"><input type="checkbox" value="8">P8</label></div>
+        <input id="fixedReliefReason" maxlength="160" placeholder="හේතුව (උදා: දහවල් දානය)" class="w-full text-xs bg-white border rounded-lg p-2">
+        <button type="button" onclick="saveFixedReliefPeriods()" class="bg-indigo-700 text-white rounded-lg px-3 py-2 text-xs font-bold">සීමා සුරකින්න</button>
+        <div id="fixedReliefList" class="space-y-1"></div>
+      </section>
     </div>
 
     <div class="flex items-center justify-end pt-3 border-t border-slate-100">
@@ -2662,7 +2672,7 @@
 </div>
 
 
-  <script src="timetable_parallel_medium.js?v=header-v24"></script>
+  <script src="timetable_parallel_medium.js?v=relief-period-v25"></script>
 
   
  
